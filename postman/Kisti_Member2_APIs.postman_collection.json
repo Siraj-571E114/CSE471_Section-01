@@ -1,0 +1,334 @@
+{
+  "info": {
+    "name": "Kisti - Member 2 APIs (23101237)",
+    "description": "CSE471 Group 07 - Khondkar Nahiyan Karim\nFeature 01: Loan ladder and eligibility\nFeature 02: Loan application and tracking\nRun the server first (npm start). Port 1237 = last 4 digits of 23101237.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Feature 01 - Loan ladder and eligibility",
+      "item": [
+        {
+          "name": "1. Get loan ladder levels",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ladder/levels",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ladder",
+                "levels"
+              ]
+            },
+            "description": "Returns the five ladder levels with their loan limits and the rules for moving up."
+          }
+        },
+        {
+          "name": "2. Get a member's ladder position",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/members/M-1001/ladder",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "members",
+                "M-1001",
+                "ladder"
+              ]
+            },
+            "description": "Shows the member's current level, current loan limit, track record and what is needed to unlock the next level."
+          }
+        },
+        {
+          "name": "3. Get a member's eligibility",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/members/M-1001/eligibility",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "members",
+                "M-1001",
+                "eligibility"
+              ]
+            },
+            "description": "Checks every eligibility rule (membership, 6+ months, no overdue, no active loan, no open application) and marks each passed or failed."
+          }
+        },
+        {
+          "name": "4. Check eligibility for an amount",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/members/M-1001/eligibility/check",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "members",
+                "M-1001",
+                "eligibility",
+                "check"
+              ]
+            },
+            "description": "Checks a specific loan amount, tenure and product against the ladder limit and the 40%-of-income instalment rule, and returns the monthly instalment.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productCode\": \"biz\",\n  \"amount\": 35000,\n  \"tenureMonths\": 12\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Feature 02 - Loan application and tracking",
+      "item": [
+        {
+          "name": "5. List loan products",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-products"
+              ]
+            },
+            "description": "Lists the loan products a member can choose from in the application form (rate, amount range, tenures)."
+          }
+        },
+        {
+          "name": "6. Submit a loan application",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-applications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-applications"
+              ]
+            },
+            "description": "Creates a new application after running every eligibility rule; calculates the instalment and starts the status history at Submitted.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"M-1001\",\n  \"productCode\": \"biz\",\n  \"amount\": 35000,\n  \"tenureMonths\": 12,\n  \"purpose\": \"A second sewing machine for my tailoring shop\",\n  \"monthlyIncome\": 18000,\n  \"monthlyExpenses\": 9500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.success && body.data && body.data.appCode) {",
+                  "  pm.collectionVariables.set('appCode', body.data.appCode);",
+                  "  console.log('Saved appCode = ' + body.data.appCode);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. List a member's applications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-applications?memberCode=M-1001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-applications"
+              ],
+              "query": [
+                {
+                  "key": "memberCode",
+                  "value": "M-1001"
+                }
+              ]
+            },
+            "description": "Lists a member's applications with amount, instalment and current status (optional filter: status)."
+          }
+        },
+        {
+          "name": "8. Get application details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-applications/{{appCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-applications",
+                "{{appCode}}"
+              ]
+            },
+            "description": "Returns one application in full: member, loan details, documents and history."
+          }
+        },
+        {
+          "name": "9. Upload a supporting document",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-applications/{{appCode}}/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-applications",
+                "{{appCode}}",
+                "documents"
+              ]
+            },
+            "description": "Attaches a JPG, PNG or PDF (up to 5 MB) such as a trade licence to the application.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "document",
+                  "type": "file",
+                  "src": [],
+                  "description": "Pick any JPG, PNG or PDF"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "10. Track an application",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-applications/KST-A-3001/tracking",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-applications",
+                "KST-A-3001",
+                "tracking"
+              ]
+            },
+            "description": "Shows the status timeline (Submitted, Under Review, Approved, Disbursed, Closed), the current status, the next step and the full history with notes."
+          }
+        },
+        {
+          "name": "11. Update or resubmit an application",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-applications/KST-A-3001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-applications",
+                "KST-A-3001"
+              ]
+            },
+            "description": "Edits an application that is Submitted, or resubmits one marked Changes Requested; eligibility is checked again.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 18000,\n  \"purpose\": \"Stock for a grocery stall (trade licence added)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "12. Withdraw an application",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-applications/{{appCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-applications",
+                "{{appCode}}"
+              ]
+            },
+            "description": "Withdraws and deletes an application while it is still Submitted (and removes its uploaded files)."
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:1237"
+    },
+    {
+      "key": "appCode",
+      "value": "KST-A-3400"
+    }
+  ]
+}

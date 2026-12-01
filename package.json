@@ -1,0 +1,27 @@
+{
+  "name": "kisti",
+  "version": "1.1.0",
+  "description": "Kisti (CSE471 Group 07) - Microfinance loan and savings management system. Module 1 + Member-2 loan APIs.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node src/seed.js",
+    "test": "node --test",
+    "client:install": "npm --prefix client install",
+    "client:dev": "npm --prefix client run dev"
+  },
+  "author": "CSE471 Group 07",
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cloudinary": "^2.5.1",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.9.0",
+    "multer": "^2.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

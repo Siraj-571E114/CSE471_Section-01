@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+/* Dark mode follows a "dark" class on <html> (set by the theme toggle). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Brand: grey + pink from the Kisti logo. Colours are variables so dark mode can swap them. */
+:root {
+  --paper: #f7f6f4;
+  --card: #ffffff;
+  --sunk: #f0eeeb;
+  --line: #e6e3df;
+  --ink: #1d1e22;
+  --ink-soft: #5d5f68;
+  --brand: #ff4f8b;
+  --brand-deep: #c92c63;
+  --brand-soft: #ffe4ee;
+  --ok: #23804f;
+  --ok-soft: #dff3e7;
+  --warn: #9a6512;
+  --warn-soft: #fbefd6;
+  --bad: #b8352f;
+  --bad-soft: #fbe3e1;
+  color-scheme: light;
+}
+.dark {
+  --paper: #121316;
+  --card: #1b1c20;
+  --sunk: #24262b;
+  --line: #2f3137;
+  --ink: #ecedef;
+  --ink-soft: #a3a6af;
+  --brand: #ff5c95;
+  --brand-deep: #ff86b0;
+  --brand-soft: #3a1f2a;
+  --ok: #5fd197;
+  --ok-soft: #173326;
+  --warn: #f0b860;
+  --warn-soft: #3a2d15;
+  --bad: #ff8a80;
+  --bad-soft: #3d1d1b;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-sunk: var(--sunk);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-brand: var(--brand);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-soft: var(--brand-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-display: "Bricolage Grotesque", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-bn: "Hind Siliguri", "Inter", sans-serif;
+}
+
+html { background: var(--paper); scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* Inputs inside a box that already shows a focus ring (e.g. the login phone field) */
+.field-bare:focus-visible { outline: none; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* Soft, layered shadow used by cards and floating elements */
+.shadow-soft { box-shadow: 0 1px 2px rgb(16 17 20 / 0.04), 0 10px 30px -14px rgb(16 17 20 / 0.14); }
+.shadow-float { box-shadow: 0 2px 6px rgb(16 17 20 / 0.06), 0 28px 60px -24px rgb(16 17 20 / 0.35); }
+.dark .shadow-soft { box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px -14px rgb(0 0 0 / 0.6); }
+.dark .shadow-float { box-shadow: 0 2px 6px rgb(0 0 0 / 0.3), 0 28px 60px -24px rgb(0 0 0 / 0.8); }
+/* Brand gradient for buttons and highlighted words */
+.bg-brand-gradient { background-image: linear-gradient(135deg, #ff4f8b 0%, #ff6f7d 55%, #ff9466 100%); }
+.text-brand-gradient { background-image: linear-gradient(120deg, #ff4f8b, #ff8a5c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Faint dot grid behind hero sections */
+.bg-dots { background-image: radial-gradient(color-mix(in srgb, var(--ink) 14%, transparent) 1px, transparent 1px); background-size: 22px 22px; }
+
+/* Ruled-ledger look for the collection sheet */
+.ledger-rule { background-image: repeating-linear-gradient(to bottom, transparent 0 47px, var(--line) 47px 48px); }
+
+@keyframes shake { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.animate-shake { animation: shake 0.35s ease-in-out; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.animate-fade-up { animation: fade-up 0.6s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes float-y { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.animate-float { animation: float-y 6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .animate-shake, .animate-rise, .animate-fade-up, .animate-float { animation: none; } html { scroll-behavior: auto; } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.animate-rise { animation: rise 0.25s ease-out both; }
+
+/* Printing the collection sheet: only the sheet, on white paper. */
+@media print {
+  :root, .dark { --paper: #fff; --card: #fff; --sunk: #fff; --line: #999; --ink: #000; --ink-soft: #333; --brand: #000; --brand-deep: #000; }
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  body { font-size: 12px; }
+}
+.print-only { display: none; }

@@ -1,0 +1,166 @@
+# Kisti – Microfinance Loan and Savings Management (CSE471 Group 07)
+
+**Module 1** (website + API) and the **Assignment 3** loan APIs, in one project.
+
+- Backend: Node.js + Express + MongoDB (Mongoose), JWT login · port **1237**
+- Website: React (Vite) + Tailwind · port **5173**
+- Brand: grey + pink, light and dark mode
+
+| Module 1 feature | What it does |
+|---|---|
+| 1 · Membership application | Apply with NID, date of birth, address, job, income, nominee and two photos. A duplicate NID is blocked. The manager approves, or rejects with a reason. The applicant tracks Pending / Approved / Rejected. Photos go to Cloudinary when it is set up. |
+| 2 · Loan products and calculator | The admin creates, edits and deactivates products. A rate above **24% a year (declining balance)** is refused, and flat rates are converted first. Anyone can browse the active products and use the calculator (instalment, number of instalments, total). |
+| 3 · Samities and collection sheet | The manager creates samities (name, area, weekly meeting day) and adds or removes approved members. Members see their samity, meeting day and manager. The weekly sheet lists savings and instalments due; recording it locks the meeting and issues receipts. |
+| 4 · Complaints and flag a wrong entry | Complaints by category (loan, payment, staff, other) move Open → In Progress → Resolved. The manager replies and resolves. **Staff complaints go to head office.** A member can flag any entry: that opens a head-office complaint and marks the entry *disputed* until it is resolved. The full history is kept. |
+
+---
+
+## Run it on Windows
+
+### 1. One-time installs
+1. **Node.js LTS:** <https://nodejs.org>. Install it and click Next through every step.
+2. **MongoDB Community:** <https://www.mongodb.com/try/download/community> → Windows → msi. Choose **Complete** and keep **"Install MongoD as a Service"** ticked.
+3. **Postman desktop app:** <https://www.postman.com/downloads> (only needed for API screenshots).
+
+### 2. Start the backend (window 1)
+Open the project folder, click the address bar, type `cmd` and press Enter. Then run:
+```
+npm install
+npm run seed
+npm run dev
+```
+You should see **MongoDB connected** and **Kisti API running at http://127.0.0.1:1237**. Keep this window open.
+
+### 3. Start the website (window 2)
+Open a **second** Command Prompt in the same folder:
+```
+cd client
+npm install
+npm run dev
+```
+Open **http://localhost:5173** in Edge.
+
+### 4. Log in
+Every sample account uses the password **`kisti1234`**. While developing, the login page has a **Demo logins** list that fills the form for you.
+
+| Role | Name | Phone |
+|---|---|---|
+| Admin (head office) | Nusrat Jahan | `01700000001` |
+| Manager, Mirpur | Kamal Hossain | `01700000002` |
+| Manager, Mohammadpur | Farzana Akter | `01700000003` |
+| Member M-1001 | Rahima Begum (Shapla samity) | `01712345678` |
+| Member M-1006 | Parvin Sultana (has a flagged entry) | `01711000006` |
+| Member M-1005 | Nasima Akter (weekly loan) | `01711000005` |
+
+**Sign-up page** (<http://localhost:5173/signup>):
+- *I'm new to Kisti* opens the membership application.
+- *I'm already a member* switches on online access for someone who joined at the branch. Try **M-1010**, phone `01711000010`, NID `1984261234576`.
+- *I'm branch staff* sends a request to head office. Log in as the admin and open **Staff** to approve it. **Tanvir Ahmed** is already waiting there.
+
+A 5-minute walkthrough is in **[docs/DEMO.md](docs/DEMO.md)**.
+
+**Start over:** press Ctrl + C in window 1, then run `npm run seed` and `npm run dev` again. This resets all the data.
+
+---
+
+## Postman
+- **Module 1:** import `postman/Kisti_Module1.postman_collection.json`. Run folder **0 · Log in first**; it saves the tokens. Then run each feature folder from top to bottom.
+  - The two *Apply* requests need photos. Open **Body**, click **Select files** next to `nidPhoto` and `selfPhoto`, and pick any JPG or PNG.
+  - *Record collections* works once per meeting. Run the seed again to repeat it.
+- **Assignment 3:** `postman/Kisti_Member2_APIs.postman_collection.json` still works without logging in.
+
+## Module 1 API
+Base URL `http://127.0.0.1:1237`. 🔒 means the request needs `Authorization: Bearer <token>` from login.
+
+| Feature | Method | Endpoint | Who |
+|---|---|---|---|
+| Login | POST | `/api/auth/login` `{phone, password}` | anyone |
+| | POST | `/api/auth/google` `{credential}` (Google ID token) | anyone |
+| | GET | `/api/auth/config` (is Google on, branch list) | anyone |
+| | GET | `/api/auth/me` | 🔒 any |
+| Sign-up | POST | `/api/auth/activate` `{memberCode, phone, nid, password, email?}` | existing member |
+| | POST | `/api/auth/staff-request` `{name, phone, email, branch, employeeId, password, note?}` | branch staff |
+| | GET | `/api/staff` | 🔒 admin |
+| | PATCH | `/api/staff/:id/decision` `{decision: approve\|reject, reason}` | 🔒 admin |
+| 1 | GET | `/api/memberships/nid-check?nid=` | public |
+| 1 | POST | `/api/memberships` (form-data + `nidPhoto`, `selfPhoto`) | public |
+| 1 | GET | `/api/memberships/status?appNo=&phone=` | public |
+| 1 | GET | `/api/memberships?status=&q=` | 🔒 manager, admin |
+| 1 | GET | `/api/memberships/:appNo` | 🔒 manager, admin |
+| 1 | PATCH | `/api/memberships/:appNo/decision` `{decision: approve\|reject, reason}` | 🔒 manager |
+| 2 | GET | `/api/loan-products` (`?all=true` for admin) | public |
+| 2 | GET | `/api/loan-products/:code` | public |
+| 2 | POST | `/api/loan-products/rate-check` | 🔒 admin |
+| 2 | POST | `/api/loan-products` | 🔒 admin |
+| 2 | PUT | `/api/loan-products/:code` | 🔒 admin |
+| 2 | PATCH | `/api/loan-products/:code/status` `{active}` | 🔒 admin |
+| 2 | POST | `/api/loan-calculator` `{productCode, amount, tenureMonths, compare?}` | public |
+| 3 | GET / POST | `/api/samities` | 🔒 manager (admin can read) |
+| 3 | GET / PUT | `/api/samities/:id` (e.g. `S-01`) | 🔒 manager |
+| 3 | GET | `/api/samities/available-members` | 🔒 manager |
+| 3 | POST | `/api/samities/:id/members` `{memberCode}` | 🔒 manager |
+| 3 | DELETE | `/api/samities/:id/members/:memberCode` | 🔒 manager |
+| 3 | GET | `/api/samities/:id/collection-sheet?date=` | 🔒 manager |
+| 3 | POST | `/api/samities/:id/collections` `{date, entries:[{memberCode, savings, instalment}]}` | 🔒 manager |
+| 3 | GET | `/api/samities/mine` | 🔒 member |
+| 4 | POST | `/api/complaints` `{category, subject, message}` | 🔒 member |
+| 4 | GET | `/api/complaints` | 🔒 any (each role sees its own inbox) |
+| 4 | GET | `/api/complaints/:ticketNo` | 🔒 any |
+| 4 | POST | `/api/complaints/:ticketNo/messages` `{text}` | 🔒 any |
+| 4 | PATCH | `/api/complaints/:ticketNo/status` `{status, note}` | 🔒 manager, admin |
+| 4 | GET | `/api/ledger/mine` | 🔒 member |
+| 4 | POST | `/api/ledger/:entryNo/flag` `{reason}` | 🔒 member |
+| 4 | GET | `/api/ledger?memberCode=&disputed=` | 🔒 manager, admin |
+| 4 | POST | `/api/ledger/:entryNo/reverse` `{reason}` | 🔒 manager |
+
+Responses look like `{ "success": true, "data": … }` or `{ "success": false, "message": "…" }`. Form errors also carry `errors: [{field, message}]`.
+
+## Assignment 3 API (unchanged)
+| # | Method | Endpoint |
+|---|---|---|
+| 1 | GET | `/api/ladder/levels` |
+| 2 | GET | `/api/members/:memberCode/ladder` |
+| 3 | GET | `/api/members/:memberCode/eligibility` |
+| 4 | POST | `/api/members/:memberCode/eligibility/check` |
+| 5 | GET | `/api/loan-products` |
+| 6 | POST | `/api/loan-applications` |
+| 7 | GET | `/api/loan-applications?memberCode=` |
+| 8 | GET | `/api/loan-applications/:appCode` |
+| 9 | POST | `/api/loan-applications/:appCode/documents` |
+| 10 | GET | `/api/loan-applications/:appCode/tracking` |
+| 11 | PUT | `/api/loan-applications/:appCode` |
+| 12 | DELETE | `/api/loan-applications/:appCode` |
+
+## Folders
+```
+src/            backend: models, controllers, routes, services (business rules), seed.js
+client/src/     website: pages/public, pages/member, pages/manager, pages/admin, components, lib
+postman/        Postman collections (Module 1 and Assignment 3)
+docs/           DEMO.md, requirements, brand files
+test/           automated tests (npm test)
+```
+
+## Google sign-in (optional)
+"Sign in with Google" works once you give the server a Google **Client ID** (free, about 5 minutes). Without it the button says Google sign-in is not available yet, and everything else works.
+1. Open <https://console.cloud.google.com> and sign in with your Gmail. Click the project menu at the top → **New project** → name it `Kisti` → **Create**.
+2. Left menu → **APIs & Services** → **OAuth consent screen**. Choose **External**, app name `Kisti`, your Gmail as the support and developer email, then save. Under **Test users**, add the Gmail(s) you will log in with.
+3. **APIs & Services** → **Credentials** → **Create credentials** → **OAuth client ID** → type **Web application**. Under **Authorized JavaScript origins** add both `http://localhost` and `http://localhost:5173`. Click **Create** and copy the **Client ID** (it ends in `.apps.googleusercontent.com`).
+4. In the project folder, copy `.env.example` to `.env` and paste it after `GOOGLE_CLIENT_ID=`. Restart the backend (Ctrl + C, then `npm run dev`).
+5. Google only logs you in if your Gmail is saved on a Kisti account. Easiest way to try it: sign up as **branch staff** with your Gmail, approve it as the admin, then use **Sign in with Google**. (Or activate M-1010 and type your Gmail in the optional field.)
+
+## Cloudinary (optional)
+Without it, photos are saved in the `uploads` folder and everything still works. To use Cloudinary, copy `.env.example` to `.env`, fill in the three `CLOUDINARY_` values from your Cloudinary dashboard, and restart with `npm run dev`.
+
+## If something goes wrong
+| You see | Fix |
+|---|---|
+| `'node' is not recognized` | Install Node.js, then **close and reopen** Command Prompt. |
+| `Could not connect to MongoDB` | Press the Windows key, type **Services**, find **MongoDB Server**, right-click it → **Start**. |
+| `EADDRINUSE … 1237` or `… 5173` | That server is already running in another window. Use that one, or close it first. |
+| Website says **Cannot reach the Kisti server** | Window 1 (backend) is not running. Run `npm run dev` there. |
+| Login says the phone or password is wrong | Run `npm run seed` again. The password is `kisti1234`. |
+| Login says *waiting for head office approval* | That staff account is new. Log in as the admin → **Staff** → **Approve**. |
+| Google button says *not available yet* | Add `GOOGLE_CLIENT_ID` to `.env` (see Google sign-in above) and restart the backend. |
+| Google says *No Kisti account uses …* | That Gmail is not saved on any account. Sign up with it first. |
+| Postman `401 Please log in` | Run the folder **0 · Log in first** again; tokens last 7 days. |
+| *Record collections* says it is already recorded | Each meeting locks once. Run `npm run seed` to reset. |
