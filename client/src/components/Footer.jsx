@@ -19,9 +19,9 @@ const SOCIAL = [
 const LOANS = { title: 'Loans and savings', links: [['/loans', 'Loan products'], ['/loans/calculator', 'Loan calculator'], ['/apply', 'Become a member'], ['/apply/status', 'Application status']] };
 const GUEST = [['/login', 'Log in'], ['/signup', 'Create an account'], ['/signup?as=member', 'Activate online access'], ['/signup?as=staff', 'Staff sign-up']];
 const SIGNED_IN = {
-  member: [['/me/transactions', 'My transactions'], ['/me/complaints', 'My complaints'], ['/me/complaints/new', 'Report a problem']],
-  manager: [['/manage/samities', 'Samities'], ['/manage/applications', 'Applications'], ['/manage/complaints', 'Complaints']],
-  admin: [['/admin/staff', 'Staff'], ['/admin/complaints', 'Head-office inbox'], ['/admin/applications', 'Applications']]
+  member: [['/me/savings', 'My savings'], ['/me/loans', 'My loans'], ['/me/messages', 'My SMS'], ['/me/transactions', 'My transactions'], ['/me/complaints', 'My complaints']],
+  manager: [['/manage/loans', 'Loan review'], ['/manage/savings', 'Savings accounts'], ['/manage/samities', 'Samities'], ['/manage/applications', 'Applications'], ['/manage/sms', 'SMS log']],
+  admin: [['/admin/loans', 'All loans'], ['/admin/sms', 'SMS log'], ['/admin/audit', 'Audit log'], ['/admin/staff', 'Staff'], ['/admin/complaints', 'Head-office inbox']]
 };
 
 export function SocialLinks({ className = '' }) {

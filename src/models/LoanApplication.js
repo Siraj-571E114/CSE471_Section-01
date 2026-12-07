@@ -17,6 +17,7 @@ const historySchema = new mongoose.Schema(
   {
     status: { type: String, enum: STATUSES, required: true },
     note: String,
+    by: String, // who caused the change (member or manager name)
     at: { type: Date, default: Date.now }
   },
   { _id: false }
@@ -36,7 +37,27 @@ const loanApplicationSchema = new mongoose.Schema(
     totalRepayable: { type: Number, required: true },
     documents: { type: [documentSchema], default: [] },
     status: { type: String, enum: STATUSES, default: 'Submitted' },
-    history: { type: [historySchema], default: [] }
+    history: { type: [historySchema], default: [] },
+    branch: { type: String, index: true }, // copied from the member when the application is made
+    // Module 2, Member-3: the manager's review, decision and disbursement
+    review: { startedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, startedByName: String, startedAt: Date },
+    decision: {
+      outcome: { type: String, enum: ['approve', 'reject', 'changes'] },
+      reason: String,
+      by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      byName: String,
+      at: Date
+    },
+    disbursement: {
+      amount: Number,
+      date: String, // YYYY-MM-DD (Asia/Dhaka)
+      method: { type: String, enum: ['cash', 'bkash', 'nagad', 'bank'] },
+      reference: String,
+      loanCode: String,
+      by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      byName: String,
+      at: Date
+    }
   },
   { timestamps: true }
 );

@@ -24,6 +24,14 @@ module.exports = {
   },
   // Google sign-in (optional). Create a "Web application" OAuth client ID in Google Cloud Console.
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
+  // SMS gateway (optional). Without keys, messages are logged as "simulated" and nothing is sent.
+  SMS: {
+    provider: (process.env.SMS_PROVIDER || '').toLowerCase(), // bulksmsbd | twilio | (empty = pick automatically)
+    bulksmsbd: { apiKey: process.env.BULKSMSBD_API_KEY || '', senderId: process.env.BULKSMSBD_SENDER_ID || '' },
+    twilio: { accountSid: process.env.TWILIO_ACCOUNT_SID || '', authToken: process.env.TWILIO_AUTH_TOKEN || '', from: process.env.TWILIO_FROM || '' },
+    // Public address of this API (e.g. an ngrok URL) so Twilio can report delivery. Optional.
+    publicApiUrl: (process.env.PUBLIC_API_URL || '').replace(/\/$/, '')
+  },
   BRANCHES: ['Mirpur', 'Mohammadpur'],
   WEEKDAYS: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
   SERVICE_CHARGE_CAP: 24 // % a year, declining balance (MRA cap)

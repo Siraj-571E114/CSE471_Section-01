@@ -3,6 +3,13 @@ const Complaint = require('../models/Complaint');
 const LedgerEntry = require('../models/LedgerEntry');
 const Member = require('../models/Member');
 const { nextCode } = require('../models/Counter');
+const { notify } = require('../services/sms');
+
+// Module 2 (Member-4): tell the member by SMS when staff answer or resolve their complaint.
+const smsMember = (c, event, vars, sentBy) => notify({
+  event, to: c.member.phone, recipientName: c.member.name, member: c.member._id, memberCode: c.member.memberCode,
+  branch: c.branch, ref: c.ticketNo, vars: { ticketNo: c.ticketNo, ...vars }, sentBy
+});
 const { routeComplaint, canAccessComplaint, canHandleComplaint, canMoveTo } = require('../services/routing');
 const { HttpError, asyncHandler, ok, requireString } = require('../utils/http');
 
@@ -113,7 +120,8 @@ exports.reply = asyncHandler(async (req, res) => {
     c.messages.push({ kind: 'status', authorRole: 'system', text: 'Status changed to In Progress' });
   }
   await c.save();
-  ok(res, { ticketNo: c.ticketNo, status: c.status, messages: c.messages }, 201, 'Reply sent');
+  const sms = staff ? await smsMember(c, 'complaint_answered', { reply: text }, req.user.name) : null;
+  ok(res, { ticketNo: c.ticketNo, status: c.status, messages: c.messages, sms: sms ? { status: sms.status, to: sms.to } : null }, 201, staff && sms ? 'Reply sent. ' + c.member.name + ' gets an SMS.' : 'Reply sent');
 });
 
 // PATCH /api/complaints/:ticketNo/status   { "status": "Resolved", "note": "..." }   (the assigned team only)
@@ -131,5 +139,6 @@ exports.setStatus = asyncHandler(async (req, res) => {
     if (c.ledgerEntry) await LedgerEntry.updateOne({ _id: c.ledgerEntry._id }, { disputed: false });
   }
   await c.save();
-  ok(res, { ticketNo: c.ticketNo, status: c.status }, 200, 'Complaint ' + c.ticketNo + ' is now ' + to);
+  const sms = to === 'Resolved' ? await smsMember(c, 'complaint_resolved', { note }, req.user.name) : null;
+  ok(res, { ticketNo: c.ticketNo, status: c.status, sms: sms ? { status: sms.status, to: sms.to } : null }, 200, 'Complaint ' + c.ticketNo + ' is now ' + to + (sms ? '. The member gets an SMS.' : ''));
 });

@@ -22,7 +22,11 @@ app.use('/api', require('./routes/membership.routes'));
 app.use('/api', require('./routes/product.routes'));
 app.use('/api', require('./routes/samity.routes'));
 app.use('/api', require('./routes/complaint.routes'));
-// Assignment 3 (Member-2): loan ladder and loan applications
+// Module 2 (all members)
+app.use('/api', require('./routes/savings.routes'));
+app.use('/api', require('./routes/loanReview.routes'));
+app.use('/api', require('./routes/sms.routes'));
+// Assignment 3 (Member-2): loan ladder and loan applications (Module 2 website uses these too)
 app.use('/api', require('./routes/ladder.routes'));
 app.use('/api', require('./routes/application.routes'));
 

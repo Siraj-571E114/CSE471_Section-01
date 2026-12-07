@@ -17,10 +17,15 @@ const Instalment = require('./models/Instalment');
 const LedgerEntry = require('./models/LedgerEntry');
 const CollectionSheet = require('./models/CollectionSheet');
 const Complaint = require('./models/Complaint');
+const SavingsAccount = require('./models/SavingsAccount');
+const LoanAudit = require('./models/LoanAudit');
+const SmsLog = require('./models/SmsLog');
 const { Counter, nextCode } = require('./models/Counter');
 const { monthlyInstalment } = require('./services/ladder');
 const { schedule, effectiveRate } = require('./services/loanMath');
 const { dhakaToday, addDays, lastMeetingDate } = require('./services/dates');
+const { broughtForward } = require('./services/passbook');
+const { smsText, smsSegments } = require('./services/smsTemplates');
 
 const PASSWORD = 'kisti1234';
 const monthsAgo = (n) => { const d = new Date(); d.setMonth(d.getMonth() - n); return d; };
@@ -43,9 +48,12 @@ function placeholderImages() {
 async function seed() {
   await connectDB();
   await Promise.all([
-    User, Member, Loan, LoanProduct, LoanApplication, MembershipApplication, Samity, Instalment, LedgerEntry, CollectionSheet, Complaint, Counter
+    User, Member, Loan, LoanProduct, LoanApplication, MembershipApplication, Samity, Instalment, LedgerEntry, CollectionSheet, Complaint, Counter,
+    SavingsAccount, SmsLog
   ].map((M) => M.deleteMany({})));
-  await Promise.all([Member, LedgerEntry, Samity, CollectionSheet].map((M) => M.syncIndexes()));
+  // The audit log refuses changes through the model, so the sample copy is cleared directly.
+  await mongoose.connection.collection(LoanAudit.collection.name).deleteMany({});
+  await Promise.all([Member, LedgerEntry, Samity, CollectionSheet, SavingsAccount].map((M) => M.syncIndexes()));
   const hash = await bcrypt.hash(PASSWORD, 10);
   const today = dhakaToday();
 
@@ -137,6 +145,20 @@ async function seed() {
     ...Array.from({ length: 12 }, (_, i) => ({ loan: L['L-0202']._id, member: M['M-1002']._id, seq: i + 1, amount: salmaEmi, dueDate: daysAgo(160 - (i + 1) * 30), paidAmount: i < 4 ? salmaEmi : 0 })) // Salma: number 5 is 10 days overdue
   ]);
 
+  // ---------- Module 2 (Member-1): earlier savings deposits made at the branch counter ----------
+  // [member, days before the latest Saturday meeting, amount]
+  const counter = [
+    ['M-1001', 170, 300], ['M-1007', 160, 500], ['M-1004', 150, 400], ['M-1005', 140, 1000], ['M-1001', 138, 300],
+    ['M-1008', 130, 300], ['M-1006', 120, 300], ['M-1007', 110, 500], ['M-1001', 106, 300], ['M-1004', 95, 400],
+    ['M-1005', 90, 1000], ['M-1003', 50, 300], ['M-1001', 75, 600], ['M-1008', 70, 300], ['M-1007', 64, 600],
+    ['M-1006', 60, 300], ['M-1004', 55, 400], ['M-1005', 48, 800], ['M-1001', 44, 300], ['M-1010', 42, 250],
+    ['M-1009', 40, 200], ['M-1003', 20, 300], ['M-1007', 18, 500], ['M-1004', 12, 300], ['M-1008', 10, 300], ['M-1009', 6, 200]
+  ].sort((a, b) => b[1] - a[1]);
+  for (const [code, back, amount] of counter) {
+    const at = noonOf(addDays(lastMeetingDate('Saturday', today), -back));
+    await LedgerEntry.create({ entryNo: await nextCode('receipt'), member: M[code]._id, branch: M[code].branch, type: 'savings_deposit', amount, note: 'Deposit at the ' + M[code].branch + ' branch', recordedBy: M[code].branch === 'Mirpur' ? kamal._id : farzana._id, recordedByName: M[code].branch === 'Mirpur' ? kamal.name : farzana.name, createdAt: at, updatedAt: at });
+  }
+
   // ---------- Five past Shapla meetings, already recorded and locked ----------
   const nasimaInst = await Instalment.find({ member: M['M-1005']._id }).sort('seq').lean();
   const parvinInst = await Instalment.find({ member: M['M-1006']._id }).sort('seq').lean();
@@ -166,6 +188,14 @@ async function seed() {
   const rev = await LedgerEntry.create({ entryNo: await nextCode('receipt'), member: M['M-1001']._id, branch: 'Mirpur', type: 'reversal', amount: 500, reversalOf: dup._id, reason: 'Entered twice by mistake at the meeting', note: 'Reversal of ' + dup.entryNo, recordedBy: kamal._id, recordedByName: kamal.name, createdAt: new Date(noonOf(dupDate).getTime() + 3600000) });
   dup.reversedBy = rev._id;
   await dup.save();
+
+  // ---------- Module 2 (Member-1): one savings account per member ----------
+  // "Brought forward" is the balance from the paper passbook, before the first entry in Kisti.
+  for (const m of members) {
+    const entries = (await LedgerEntry.find({ member: m._id }).populate('reversalOf', 'type').lean())
+      .map((e) => ({ type: e.type, amount: e.amount, reversalOfType: e.reversalOf ? e.reversalOf.type : undefined }));
+    await SavingsAccount.create({ accountNo: await nextCode('savingsAccount'), member: m._id, branch: m.branch, openedAt: m.joinedAt, broughtForward: broughtForward(m.savingsBalance, entries) });
+  }
 
   // ---------- Complaints (Feature 4) ----------
   const parvinEntry = await LedgerEntry.findOne({ member: M['M-1006']._id, type: 'savings_deposit' }).sort('-createdAt');
@@ -227,18 +257,151 @@ async function seed() {
   rejected.history.push({ status: 'Rejected', note: rejected.decision.reason, by: kamal.name, at: daysAgo(5) });
   await rejected.save();
 
-  // ---------- Assignment 3: the loan application waiting for changes ----------
-  const emi = monthlyInstalment(20000, 12, 0.02);
-  await LoanApplication.create({
-    appCode: 'KST-A-3001', member: M['M-1004']._id, productCode: 'biz', amount: 20000, tenureMonths: 12,
-    purpose: 'Stock for a grocery stall', monthlyIncome: 14000, monthlyExpenses: 8000,
-    monthlyInstalment: emi, totalRepayable: emi * 12, status: 'Changes Requested',
-    history: [
-      { status: 'Submitted', note: 'Application submitted by member', at: daysAgo(6) },
-      { status: 'Under Review', note: 'Review started by K. Hossain', at: daysAgo(5) },
-      { status: 'Changes Requested', note: 'Please lower the amount to 18,000 and add your trade licence', at: daysAgo(4) }
+  // ---------- Loan applications (Assignment 3 + Module 2 Member-2/Member-3), with their audit trail ----------
+  const products = Object.fromEntries((await LoanProduct.find().lean()).map((p) => [p.code, p]));
+  const docDir = UPLOAD_DIR;
+  const seedDoc = (appCode, label, colour) => {
+    const fileName = appCode + '-seed-' + label.toLowerCase().replace(/\W+/g, '-') + '.svg';
+    fs.writeFileSync(path.join(docDir, fileName), `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800"><rect width="600" height="800" fill="#fffdf8"/><rect x="30" y="30" width="540" height="740" rx="18" fill="none" stroke="${colour}" stroke-width="6"/><text x="300" y="120" text-anchor="middle" font-family="Arial" font-size="34" font-weight="700" fill="${colour}">${label.toUpperCase()}</text><text x="300" y="165" text-anchor="middle" font-family="Arial" font-size="18" fill="#667">SAMPLE DOCUMENT · ${appCode}</text>${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<rect x="80" y="${240 + i * 52}" width="${440 - (i % 3) * 70}" height="14" rx="7" fill="#e4e1ea"/>`).join('')}<circle cx="450" cy="680" r="56" fill="none" stroke="${colour}" stroke-width="5" stroke-dasharray="8 6"/><text x="450" y="688" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="${colour}">SEAL</text><text x="80" y="740" font-family="Arial" font-size="14" fill="#99a">Demo image generated by the Kisti seed script</text></svg>`);
+    return { originalName: label + '.svg', fileName, mimeType: 'image/svg+xml', size: 2048 };
+  };
+  const auditRows = [];
+  const loanApp = async (a) => {
+    const m = M[a.member];
+    const p = products[a.productCode];
+    const emi = monthlyInstalment(a.amount, a.tenureMonths, p.annualRate / 1200);
+    const history = a.steps.map((st) => ({ status: st.status, note: st.note, by: st.by, at: st.at }));
+    const app = await LoanApplication.create({
+      appCode: a.appCode, member: m._id, branch: m.branch, productCode: a.productCode, amount: a.amount, tenureMonths: a.tenureMonths,
+      purpose: a.purpose, monthlyIncome: a.monthlyIncome, monthlyExpenses: a.monthlyExpenses, monthlyInstalment: emi, totalRepayable: emi * a.tenureMonths,
+      status: a.steps[a.steps.length - 1].status, history, documents: a.documents || [], review: a.review, decision: a.decision, disbursement: a.disbursement,
+      createdAt: a.steps[0].at, updatedAt: a.steps[a.steps.length - 1].at
+    });
+    let prev;
+    for (const st of a.steps) {
+      auditRows.push({
+        application: app._id, appCode: app.appCode, member: m._id, memberCode: m.memberCode, memberName: m.name, branch: m.branch,
+        action: st.action, fromStatus: prev, toStatus: st.status, reason: st.reason, details: st.details,
+        actor: st.actor ? st.actor._id : undefined, actorName: st.actor ? st.actor.name : m.name, actorRole: st.actor ? st.actor.role : 'member', at: st.at
+      });
+      prev = st.status;
+    }
+    return { app, emi };
+  };
+  const step = (status, action, at, extra = {}) => ({ status, action, at, by: extra.actor ? extra.actor.name : extra.memberName, ...extra });
+
+  // KST-A-3001 (Assignment 3 sample): Amena, waiting for her to make the requested changes
+  const changesNote = 'Please lower the amount to 18,000 and add your trade licence';
+  await loanApp({
+    appCode: 'KST-A-3001', member: 'M-1004', productCode: 'biz', amount: 20000, tenureMonths: 12, purpose: 'Stock for a grocery stall', monthlyIncome: 14000, monthlyExpenses: 8000,
+    review: { startedBy: kamal._id, startedByName: kamal.name, startedAt: daysAgo(5) },
+    decision: { outcome: 'changes', reason: changesNote, by: kamal._id, byName: kamal.name, at: daysAgo(4) },
+    steps: [
+      step('Submitted', 'submitted', daysAgo(6), { note: 'Application submitted by member', memberName: 'Amena Khatun' }),
+      step('Under Review', 'review_started', daysAgo(5), { note: 'Review started by K. Hossain', actor: kamal }),
+      step('Changes Requested', 'changes_requested', daysAgo(4), { note: changesNote, reason: changesNote, actor: kamal })
     ]
   });
+  // KST-A-3002: Rokeya, new and waiting for the manager (eligible; try Approve)
+  await loanApp({
+    appCode: 'KST-A-3002', member: 'M-1007', productCode: 'biz', amount: 18000, tenureMonths: 12, purpose: 'A second sewing machine for my tailoring shop', monthlyIncome: 13000, monthlyExpenses: 7000,
+    documents: [seedDoc('KST-A-3002', 'Trade licence', '#8B5CF6'), seedDoc('KST-A-3002', 'Machine quotation', '#FF3D81')],
+    steps: [step('Submitted', 'submitted', daysAgo(2), { note: 'Application submitted by member', memberName: 'Rokeya Khatun' })]
+  });
+  // KST-A-3003: Shirin (Mohammadpur), already under review by Farzana
+  await loanApp({
+    appCode: 'KST-A-3003', member: 'M-1008', productCode: 'agri', amount: 15000, tenureMonths: 6, purpose: 'Two goats and feed for the rainy season', monthlyIncome: 11000, monthlyExpenses: 6000,
+    documents: [seedDoc('KST-A-3003', 'Livestock quotation', '#0EA5A4')],
+    review: { startedBy: farzana._id, startedByName: farzana.name, startedAt: daysAgo(1) },
+    steps: [
+      step('Submitted', 'submitted', daysAgo(3), { note: 'Application submitted by member', memberName: 'Shirin Akter' }),
+      step('Under Review', 'review_started', daysAgo(1), { note: 'Review started by Farzana Akter', actor: farzana })
+    ]
+  });
+  // KST-A-3004: Kulsum, approved yesterday and waiting to be disbursed (try Disburse)
+  const kulsumOk = 'Good savings record and the shop income is confirmed by the samity leader';
+  await loanApp({
+    appCode: 'KST-A-3004', member: 'M-1010', productCode: 'biz', amount: 10000, tenureMonths: 6, purpose: 'Rice and lentil stock for a home shop', monthlyIncome: 9000, monthlyExpenses: 5000,
+    documents: [seedDoc('KST-A-3004', 'Shop photo note', '#FF7A45')],
+    review: { startedBy: kamal._id, startedByName: kamal.name, startedAt: daysAgo(2) },
+    decision: { outcome: 'approve', reason: kulsumOk, by: kamal._id, byName: kamal.name, at: daysAgo(1) },
+    steps: [
+      step('Submitted', 'submitted', daysAgo(4), { note: 'Application made at the branch', actor: kamal }),
+      step('Under Review', 'review_started', daysAgo(2), { note: 'Review started by Kamal Hossain', actor: kamal }),
+      step('Approved', 'approved', daysAgo(1), { note: kulsumOk, reason: kulsumOk, actor: kamal })
+    ]
+  });
+  // KST-A-3005: Hasna, rejected (member for less than 6 months)
+  const hasnaNo = 'You joined in September 2026. Kisti needs 6 months of membership first; please apply again in March 2027.';
+  await loanApp({
+    appCode: 'KST-A-3005', member: 'M-1009', productCode: 'nari', amount: 8000, tenureMonths: 6, purpose: 'Start a small pitha (rice cake) stall', monthlyIncome: 10000, monthlyExpenses: 6500,
+    review: { startedBy: kamal._id, startedByName: kamal.name, startedAt: daysAgo(8) },
+    decision: { outcome: 'reject', reason: hasnaNo, by: kamal._id, byName: kamal.name, at: daysAgo(8) },
+    steps: [
+      step('Submitted', 'submitted', daysAgo(9), { note: 'Application submitted by member', memberName: 'Hasna Hena' }),
+      step('Under Review', 'review_started', daysAgo(8), { note: 'Review started by Kamal Hossain', actor: kamal }),
+      step('Rejected', 'rejected', daysAgo(8), { note: hasnaNo, reason: hasnaNo, actor: kamal })
+    ]
+  });
+  // KST-A-2995: Nasima's current loan L-0501, disbursed through Kisti
+  const nasimaDate = addDays(lastMeetingDate('Saturday', today), -70);
+  const nasimaAt = noonOf(nasimaDate);
+  const before = (n) => new Date(nasimaAt.getTime() - n * 86400000);
+  await loanApp({
+    appCode: 'KST-A-2995', member: 'M-1005', productCode: 'agri', amount: 25000, tenureMonths: 12, purpose: 'Vegetable seeds, fertiliser and a water pump', monthlyIncome: 16000, monthlyExpenses: 9000,
+    review: { startedBy: kamal._id, startedByName: kamal.name, startedAt: before(5) },
+    decision: { outcome: 'approve', reason: 'Regular savings for a year and a clear farm plan', by: kamal._id, byName: kamal.name, at: before(3) },
+    disbursement: { amount: 25000, date: nasimaDate, method: 'bkash', reference: '9CX7A2KQ1M', loanCode: 'L-0501', by: kamal._id, byName: kamal.name, at: nasimaAt },
+    steps: [
+      step('Submitted', 'submitted', before(7), { note: 'Application submitted by member', memberName: 'Nasima Akter' }),
+      step('Under Review', 'review_started', before(5), { note: 'Review started by Kamal Hossain', actor: kamal }),
+      step('Approved', 'approved', before(3), { note: 'Regular savings for a year and a clear farm plan', reason: 'Regular savings for a year and a clear farm plan', actor: kamal }),
+      step('Disbursed', 'disbursed', nasimaAt, { note: '25000 taka paid by bKash on ' + nasimaDate + ' (ref 9CX7A2KQ1M). Loan L-0501', actor: kamal, details: { amount: 25000, date: nasimaDate, method: 'bkash', reference: '9CX7A2KQ1M', loanCode: 'L-0501' } })
+    ]
+  });
+  await Loan.updateOne({ loanCode: 'L-0501' }, { appCode: 'KST-A-2995', productCode: 'agri', tenureMonths: 12, disbursement: { method: 'bkash', reference: '9CX7A2KQ1M', byName: kamal.name } });
+  // KST-A-2990: Rahima's third loan L-0103, repaid on time and closed
+  const rahimaAt = new Date('2025-12-10T12:00:00+06:00');
+  const rb = (n) => new Date(rahimaAt.getTime() - n * 86400000);
+  await loanApp({
+    appCode: 'KST-A-2990', member: 'M-1001', productCode: 'biz', amount: 31500, tenureMonths: 12, purpose: 'Fabric stock and a new sewing machine', monthlyIncome: 18000, monthlyExpenses: 9000,
+    review: { startedBy: kamal._id, startedByName: kamal.name, startedAt: rb(4) },
+    decision: { outcome: 'approve', reason: 'Two loans repaid fully on time', by: kamal._id, byName: kamal.name, at: rb(2) },
+    disbursement: { amount: 31500, date: '2025-12-10', method: 'cash', loanCode: 'L-0103', by: kamal._id, byName: kamal.name, at: rahimaAt },
+    steps: [
+      step('Submitted', 'submitted', rb(6), { note: 'Application submitted by member', memberName: 'Rahima Begum' }),
+      step('Under Review', 'review_started', rb(4), { note: 'Review started by Kamal Hossain', actor: kamal }),
+      step('Approved', 'approved', rb(2), { note: 'Two loans repaid fully on time', reason: 'Two loans repaid fully on time', actor: kamal }),
+      step('Disbursed', 'disbursed', rahimaAt, { note: '31500 taka paid by Cash at the branch on 2025-12-10. Loan L-0103', actor: kamal, details: { amount: 31500, date: '2025-12-10', method: 'cash', loanCode: 'L-0103' } })
+    ]
+  });
+  await LoanApplication.updateOne({ appCode: 'KST-A-2990' }, { status: 'Closed', $push: { history: { status: 'Closed', note: 'All 10 instalments repaid on time. Ladder level up!', by: 'System', at: new Date('2026-10-08T12:00:00+06:00') } } });
+  await Loan.updateOne({ loanCode: 'L-0103' }, { appCode: 'KST-A-2990', productCode: 'biz', tenureMonths: 12, disbursement: { method: 'cash', byName: kamal.name } });
+  await mongoose.connection.collection(LoanAudit.collection.name).insertMany(auditRows.map((r) => new LoanAudit(r).toObject()));
+
+  // ---------- Module 2 (Member-4): SMS already sent by these events ----------
+  const sms = (event, to, name, member, ref, vars, at, extra = {}) => {
+    const text = smsText(event, vars);
+    return {
+      event, to, recipientName: name, member: member ? member._id : undefined, memberCode: member ? member.memberCode : undefined, branch: member ? member.branch : 'Mirpur',
+      ref, text, segments: smsSegments(text), provider: 'simulated', status: 'simulated', attempts: 1, sentAt: at, sentBy: extra.sentBy || kamal.name, createdAt: at, updatedAt: at,
+      statusHistory: [{ status: 'queued', note: 'Created', at }, { status: 'simulated', note: 'No SMS gateway set up; message shown in Kisti only', at }], ...extra
+    };
+  };
+  await SmsLog.insertMany([
+    sms('loan_disbursed', M['M-1005'].phone, 'Nasima Akter', M['M-1005'], 'KST-A-2995', { amount: 25000, loanCode: 'L-0501', date: nasimaDate, method: 'bkash', reference: '9CX7A2KQ1M', instalment: monthlyInstalment(25000, 12, 0.018) }, nasimaAt),
+    sms('membership_rejected', '01711000107', 'Jharna Rani', null, 'MA-0004', { name: 'Jharna Rani', appNo: 'MA-0004', reason: rejected.decision.reason }, daysAgo(5)),
+    sms('loan_changes_requested', M['M-1004'].phone, 'Amena Khatun', M['M-1004'], 'KST-A-3001', { appCode: 'KST-A-3001', reason: changesNote }, daysAgo(4)),
+    sms('loan_rejected', M['M-1009'].phone, 'Hasna Hena', M['M-1009'], 'KST-A-3005', { appCode: 'KST-A-3005', amount: 8000, reason: hasnaNo }, daysAgo(8)),
+    sms('loan_approved', M['M-1010'].phone, 'Kulsum Begum', M['M-1010'], 'KST-A-3004', { name: 'Kulsum Begum', appCode: 'KST-A-3004', amount: 10000 }, daysAgo(1)),
+    sms('complaint_answered', M['M-1001'].phone, 'Rahima Begum', M['M-1001'], 'C-0102', { ticketNo: 'C-0102', reply: 'Your limit is now 39,500. Repay one more loan on time and keep 9,200+ in savings to reach 46,000.' }, daysAgo(2)),
+    // A message that failed when the gateway ran out of credit: try "Send again" in the SMS log
+    sms('complaint_answered', M['M-1007'].phone, 'Rokeya Khatun', M['M-1007'], 'C-0104', { ticketNo: 'C-0104', reply: 'Spoke to the headmaster. From next Tuesday we meet at Pallabi Primary School.' }, daysAgo(10), {
+      provider: 'bulksmsbd', status: 'failed', error: 'BulkSMSBD 1007: Balance insufficient', sentAt: undefined,
+      statusHistory: [{ status: 'queued', note: 'Created', at: daysAgo(10) }, { status: 'failed', note: 'BulkSMSBD 1007: Balance insufficient', at: daysAgo(10) }]
+    }),
+    sms('complaint_resolved', M['M-1007'].phone, 'Rokeya Khatun', M['M-1007'], 'C-0104', { ticketNo: 'C-0104', note: 'Meeting moved to Pallabi Primary School' }, daysAgo(10))
+  ]);
 
   console.log('\nSample data added. Every account below uses the password: ' + PASSWORD + '\n');
   console.table([
@@ -248,6 +411,7 @@ async function seed() {
     ...members.slice(0, 6).map((m) => ({ role: 'member', name: m.name + ' (' + m.memberCode + ')', phone: m.phone, branch: m.branch }))
   ]);
   console.log('Membership applications to review: MA-0001, MA-0002 (Mirpur), MA-0003 (Mohammadpur). Status lookup: MA-0004 + 01711000107.');
+  console.log('Module 2: loan reviews KST-A-3002 (Submitted), KST-A-3004 (Approved, disburse it), KST-A-3003 (Mohammadpur). SMS log has 1 failed message to retry.');
   console.log('Sign-up demos: activate M-1010 (phone 01711000010, NID 1984261234576). Staff request waiting: Tanvir Ahmed (Admin > Staff).\n');
   await mongoose.disconnect();
 }

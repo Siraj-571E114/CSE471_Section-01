@@ -29,3 +29,26 @@ export const initials = (name) => String(name || '?').split(/\s+/).map((w) => w[
 
 export const ENTRY_LABEL = { savings_deposit: 'Savings deposit', instalment_payment: 'Instalment', reversal: 'Reversal' };
 export const CATEGORY_LABEL = { loan: 'Loan', payment: 'Payment', staff: 'Staff behaviour', other: 'Other' };
+
+// ---------- Module 2 ----------
+export const METHOD_LABEL = { cash: 'Cash at the branch', bkash: 'bKash', nagad: 'Nagad', bank: 'Bank transfer' };
+export const LOAN_STEPS = ['Submitted', 'Under Review', 'Decision', 'Disbursed', 'Closed'];
+export const OPEN_LOAN_STATUSES = ['Submitted', 'Under Review', 'Changes Requested', 'Approved'];
+export const AUDIT_LABEL = {
+  submitted: 'Submitted', edited: 'Edited', resubmitted: 'Resubmitted', withdrawn: 'Withdrawn', document_added: 'Document added',
+  review_started: 'Review started', approved: 'Approved', rejected: 'Rejected', changes_requested: 'Changes requested', disbursed: 'Disbursed'
+};
+export const AUDIT_TONE = {
+  submitted: 'sky', edited: 'neutral', resubmitted: 'sky', withdrawn: 'neutral', document_added: 'teal',
+  review_started: 'violet', approved: 'ok', rejected: 'bad', changes_requested: 'orange', disbursed: 'brand'
+};
+// Equal monthly instalment on a reducing balance, as the server works it out (Assignment 3 rule).
+export function monthlyInstalment(amount, months, annualRate) {
+  const r = annualRate / 1200;
+  if (!amount || !months) return 0;
+  if (!r) return Math.round(amount / months);
+  return Math.round((amount * r) / (1 - Math.pow(1 + r, -months)));
+}
+// "2026-11" -> "Nov"
+export const monthShort = (key) => new Date(key + '-15T12:00:00Z').toLocaleString('en-GB', { month: 'short' });
+export const dhakaTodayIso = () => new Date(Date.now() + 6 * 3600000).toISOString().slice(0, 10);

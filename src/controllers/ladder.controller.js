@@ -1,7 +1,14 @@
 // Feature 01 - Loan ladder and eligibility
 const { LEVELS, SAVINGS_MULTIPLIER, MIN_MEMBERSHIP_MONTHS, MAX_INSTALMENT_SHARE, computeLadder, baseRules, amountRules, summarise } = require('../services/ladder');
-const { findMember, findProduct, memberContext } = require('../services/lookups');
+const { findMember: lookupMember, findProduct, memberContext, assertMemberAccess } = require('../services/lookups');
 const { asyncHandler, ok, requireNumber, requireString } = require('../utils/http');
+
+// Finds the member and, when the request carries a login token, checks it is allowed to see them.
+async function findMember(code, req) {
+  const member = await lookupMember(code);
+  assertMemberAccess(req.user, member);
+  return member;
+}
 
 // GET /api/ladder/levels
 exports.getLevels = asyncHandler(async (req, res) => {
@@ -18,14 +25,14 @@ exports.getLevels = asyncHandler(async (req, res) => {
 
 // GET /api/members/:memberCode/ladder
 exports.getMemberLadder = asyncHandler(async (req, res) => {
-  const member = await findMember(req.params.memberCode);
+  const member = await findMember(req.params.memberCode, req);
   const { loans } = await memberContext(member);
   ok(res, { member: { memberCode: member.memberCode, name: member.name, savingsBalance: member.savingsBalance }, ...computeLadder(member, loans) });
 });
 
 // GET /api/members/:memberCode/eligibility
 exports.getEligibility = asyncHandler(async (req, res) => {
-  const member = await findMember(req.params.memberCode);
+  const member = await findMember(req.params.memberCode, req);
   const { loans, openApplications } = await memberContext(member);
   const ladder = computeLadder(member, loans);
   ok(res, {
@@ -39,7 +46,7 @@ exports.getEligibility = asyncHandler(async (req, res) => {
 // POST /api/members/:memberCode/eligibility/check
 // Body: { "productCode": "biz", "amount": 35000, "tenureMonths": 12 }
 exports.checkEligibility = asyncHandler(async (req, res) => {
-  const member = await findMember(req.params.memberCode);
+  const member = await findMember(req.params.memberCode, req);
   const productCode = requireString(req.body, 'productCode');
   const amount = requireNumber(req.body, 'amount');
   const tenureMonths = requireNumber(req.body, 'tenureMonths');

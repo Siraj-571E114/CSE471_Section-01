@@ -15,7 +15,9 @@ const FORMATS = {
   membershipApplication: (n) => 'MA-' + String(n).padStart(4, '0'),
   receipt: (n) => 'R-' + String(500 + n).padStart(4, '0'),
   complaint: (n) => 'C-' + String(100 + n).padStart(4, '0'),
-  samity: (n) => 'S-' + String(n).padStart(2, '0')
+  samity: (n) => 'S-' + String(n).padStart(2, '0'),
+  savingsAccount: (n) => 'SA-' + (1000 + n),
+  loan: (n) => 'L-' + (1000 + n)
 };
 
 async function nextCode(name) {

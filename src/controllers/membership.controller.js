@@ -3,7 +3,9 @@ const bcrypt = require('bcryptjs');
 const MembershipApplication = require('../models/MembershipApplication');
 const Member = require('../models/Member');
 const User = require('../models/User');
+const SavingsAccount = require('../models/SavingsAccount');
 const { nextCode } = require('../models/Counter');
+const { notify } = require('../services/sms');
 const storage = require('../services/storage');
 const { normalizeNid, isValidNid, normalizePhone, isValidPhone, ageOn, normalizeEmail, isValidEmail } = require('../services/validation');
 const { BRANCHES } = require('../config');
@@ -147,7 +149,9 @@ exports.decide = asyncHandler(async (req, res) => {
     app.status = 'Rejected';
     app.history.push({ status: 'Rejected', note: reason, by: req.user.name });
     await app.save();
-    return ok(res, { appNo: app.appNo, status: app.status }, 200, 'Application rejected. The applicant can see your reason.');
+    // Module 2 (Member-4): the applicant is told by SMS
+    const sms = await notify({ event: 'membership_rejected', to: app.phone, recipientName: app.fullName, branch: app.branch, ref: app.appNo, vars: { name: app.fullName, appNo: app.appNo, reason }, sentBy: req.user.name });
+    return ok(res, { appNo: app.appNo, status: app.status, sms: sms ? { status: sms.status, to: sms.to } : null }, 200, 'Application rejected. The applicant can see your reason' + (sms ? ' and gets an SMS.' : '.'));
   }
 
   // Approve: the NID must still be free (another application could have been approved meanwhile).
@@ -162,9 +166,13 @@ exports.decide = asyncHandler(async (req, res) => {
   const user = await User.create({ name: app.fullName, phone: app.phone, email, passwordHash: app.passwordHash, role: 'member', branch: app.branch, member: member._id });
   member.user = user._id;
   await member.save();
+  // Module 2 (Member-1): every approved member gets a savings account
+  await SavingsAccount.create({ accountNo: await nextCode('savingsAccount'), member: member._id, branch: member.branch, openedAt: member.joinedAt, broughtForward: 0 });
   app.status = 'Approved';
   app.member = member._id;
   app.history.push({ status: 'Approved', note: reason || 'Welcome to Kisti! Member number ' + member.memberCode, by: req.user.name });
   await app.save();
-  ok(res, { appNo: app.appNo, status: app.status, memberCode: member.memberCode }, 200, 'Approved. ' + app.fullName + ' is now member ' + member.memberCode + ' and can log in.');
+  // Module 2 (Member-4): the new member is told by SMS
+  const sms = await notify({ event: 'membership_approved', to: app.phone, recipientName: app.fullName, member: member._id, memberCode: member.memberCode, branch: app.branch, ref: app.appNo, vars: { name: app.fullName, memberCode: member.memberCode, phone: app.phone }, sentBy: req.user.name });
+  ok(res, { appNo: app.appNo, status: app.status, memberCode: member.memberCode, sms: sms ? { status: sms.status, to: sms.to } : null }, 200, 'Approved. ' + app.fullName + ' is now member ' + member.memberCode + ' and can log in.' + (sms ? ' SMS ' + sms.status + '.' : ''));
 });

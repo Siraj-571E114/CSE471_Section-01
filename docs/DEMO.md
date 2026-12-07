@@ -1,4 +1,4 @@
-# Kisti Module 1 – 6-minute demo
+# Kisti demo – Module 1 (6 min) and Module 2 (6 min)
 
 Before you start, run `npm run seed`, `npm run dev` in the project folder and `npm run dev` in `client`, then open <http://localhost:5173>. Every password is **kisti1234**. Open **Demo logins** under the login form to fill an account in one click.
 
@@ -55,6 +55,36 @@ Tip: the moon/sun button at the top right switches dark mode. Show it once.
 
 **As the manager** (Kamal), optional:
 6. **Ledger** → reverse an entry with a reason. The original is never edited; a linked reversal entry is added.
+
+---
+
+# Module 2
+
+Run `npm run seed` again first so the sample loans are in their starting states.
+
+## 5 · Savings account (≈ 1 min)
+1. Log in as **Rahima** (`01712345678`). Click **Savings**: the 3D savings card (move the mouse over it), the monthly chart and the passbook with a running balance. Click **Print passbook**.
+2. Log out. Log in as the manager **Kamal** (`01700000002`) → **Savings** → **Rahima Begum** → **Record a deposit** → 500 → confirm. A receipt number appears and the balance goes up.
+3. Log back in as Rahima: the new deposit is at the top of her passbook.
+
+## 6 · Loan application and tracking (≈ 1.5 min)
+1. As **Rahima** → **My loans**: the ladder (level 4 of 5, limit ৳39,500) and the 5 eligibility rules, all passed.
+2. **Apply for a loan** → choose **Small business**, ৳35,000, 12 months, a purpose → **Continue**. The right-hand card shows the instalment live (৳3,310).
+3. **About you**: income 18000, expenses 9000. **Documents**: add any JPG or PDF. **Review**: every rule is checked again.
+4. **Submit application** → *Submit ৳35,000?* → **Yes, submit**. The tracker opens at **Submitted** with the history.
+
+## 7 · Manager loan review and disbursement (≈ 2 min)
+1. Log in as **Kamal** → **Today** shows loans to review and loans to pay out. Click **Loans**.
+2. Open **Rokeya Khatun – KST-A-3002**. Show the one screen: membership, savings, past loans, "can they afford it?" and eligibility.
+3. **Start review**, then **Request changes** and type a reason (at least 10 characters). Try it with no reason first: the button stays off.
+4. Back to **Loans** → open Rahima's new application → **Approve** with a reason.
+5. Open **Kulsum Begum – KST-A-3004** (Approved) → **Mark as disbursed** → method **bKash**, a reference → confirm. A loan number (L-1001) is created.
+6. Click **Audit log** at the top of the Loans page: every step with who, when and the reason.
+
+## 8 · SMS notifications (≈ 1.5 min)
+1. As **Kamal** → **SMS**: every message (membership, loan and complaint), with its status. One has **failed**: click **Send again**.
+2. Log in as **Rokeya** (`01711000007`) → **Messages**: the "changes requested" SMS from step 7, shown on a phone. **My loans** shows the tracker at *Changes Requested* with an **Update and resubmit** button.
+3. Log in as the **admin** (`01700000001`) → **SMS** → **Send a test SMS** to any number. With no SMS keys in `.env` it is logged as *simulated*. Add BulkSMSBD or Twilio keys to send real messages (see README).
 
 ---
 

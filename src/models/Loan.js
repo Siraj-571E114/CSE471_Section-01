@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 
-// A loan the member has already taken (used for the ladder and eligibility).
+// A loan the member has taken (used for the ladder and eligibility).
+// Loans disbursed through Kisti (Module 2, manager review) also link back to their application.
 const loanSchema = new mongoose.Schema(
   {
     loanCode: { type: String, required: true, unique: true },
@@ -12,7 +13,14 @@ const loanSchema = new mongoose.Schema(
     instalmentsTotal: { type: Number, required: true },
     instalmentsPaidOnTime: { type: Number, default: 0 },
     instalmentsPaidLate: { type: Number, default: 0 }, // paid more than 3 days late
-    instalmentsOverdue: { type: Number, default: 0 } // due and still unpaid
+    instalmentsOverdue: { type: Number, default: 0 }, // due and still unpaid
+    // Set for loans disbursed from an application in Kisti
+    application: { type: mongoose.Schema.Types.ObjectId, ref: 'LoanApplication' },
+    appCode: String,
+    productCode: String,
+    tenureMonths: Number,
+    instalmentAmount: Number,
+    disbursement: { method: String, reference: String, byName: String }
   },
   { timestamps: true }
 );
