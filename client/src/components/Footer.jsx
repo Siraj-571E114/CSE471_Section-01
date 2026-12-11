@@ -16,12 +16,12 @@ const SOCIAL = [
   { name: 'LinkedIn', href: 'https://www.linkedin.com/', icon: LinkedInIcon }
 ];
 
-const LOANS = { title: 'Loans and savings', links: [['/loans', 'Loan products'], ['/loans/calculator', 'Loan calculator'], ['/apply', 'Become a member'], ['/apply/status', 'Application status']] };
+const LOANS = { title: 'Loans and savings', links: [['/loans', 'Loan products'], ['/loans/calculator', 'Loan calculator'], ['/apply', 'Become a member'], ['/apply/status', 'Application status'], ['/help', 'Help and FAQ']] };
 const GUEST = [['/login', 'Log in'], ['/signup', 'Create an account'], ['/signup?as=member', 'Activate online access'], ['/signup?as=staff', 'Staff sign-up']];
 const SIGNED_IN = {
-  member: [['/me/savings', 'My savings'], ['/me/loans', 'My loans'], ['/me/messages', 'My SMS'], ['/me/transactions', 'My transactions'], ['/me/complaints', 'My complaints']],
-  manager: [['/manage/loans', 'Loan review'], ['/manage/savings', 'Savings accounts'], ['/manage/samities', 'Samities'], ['/manage/applications', 'Applications'], ['/manage/sms', 'SMS log']],
-  admin: [['/admin/loans', 'All loans'], ['/admin/sms', 'SMS log'], ['/admin/audit', 'Audit log'], ['/admin/staff', 'Staff'], ['/admin/complaints', 'Head-office inbox']]
+  member: [['/me/savings', 'My savings'], ['/me/loans', 'My loans'], ['/me/repay', 'My instalments'], ['/me/statements', 'Statements'], ['/me/messages', 'My SMS'], ['/me/complaints', 'My complaints']],
+  manager: [['/manage/queue', 'AI priority queue'], ['/manage/loans', 'Loan review'], ['/manage/withdrawals', 'Withdrawals'], ['/manage/risk', 'Overdue and risk'], ['/manage/samities', 'Samities'], ['/manage/sms', 'SMS log']],
+  admin: [['/admin/queue', 'AI priority queue'], ['/admin/loans', 'All loans'], ['/admin/risk', 'Overdue and risk'], ['/admin/jobs', 'Jobs and emails'], ['/admin/audit', 'Audit log'], ['/admin/staff', 'Staff']]
 };
 
 export function SocialLinks({ className = '' }) {

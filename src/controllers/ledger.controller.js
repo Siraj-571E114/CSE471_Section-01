@@ -2,7 +2,10 @@
 const LedgerEntry = require('../models/LedgerEntry');
 const Member = require('../models/Member');
 const Instalment = require('../models/Instalment');
+const Loan = require('../models/Loan');
+const { refreshLoan } = require('../services/loanAccount');
 const { nextCode } = require('../models/Counter');
+const { notify } = require('../services/sms');
 const { HttpError, asyncHandler, ok } = require('../utils/http');
 
 const view = (e) => ({
@@ -47,6 +50,11 @@ exports.reverse = asyncHandler(async (req, res) => {
   if (original.reversedBy) throw new HttpError(409, 'This entry has already been reversed');
 
   const member = await Member.findById(original.member);
+  // Module 3: a payment on a loan that is already closed (certificate issued) is not undone here.
+  if (original.type === 'instalment_payment') {
+    const loanIds = original.loan ? [original.loan] : (await Instalment.find({ _id: { $in: original.allocations.map((a) => a.instalment) } }).distinct('loan'));
+    if (await Loan.exists({ _id: { $in: loanIds }, status: 'closed' })) throw new HttpError(409, 'This loan is already closed with a clearance certificate. Contact head office to correct it.');
+  }
   if (original.type === 'savings_deposit' && member.savingsBalance < original.amount) {
     throw new HttpError(409, 'The member has already withdrawn part of this deposit, so it cannot be reversed automatically');
   }
@@ -55,11 +63,30 @@ exports.reverse = asyncHandler(async (req, res) => {
     reversalOf: original._id, reason, note: 'Reversal of ' + original.entryNo, recordedBy: req.user.id, recordedByName: req.user.name
   });
   if (original.type === 'savings_deposit') await Member.updateOne({ _id: member._id }, { $inc: { savingsBalance: -original.amount } });
+  if (original.type === 'savings_withdrawal') await Member.updateOne({ _id: member._id }, { $inc: { savingsBalance: original.amount } });
   if (original.type === 'instalment_payment') {
-    for (const a of original.allocations) await Instalment.updateOne({ _id: a.instalment }, { $inc: { paidAmount: -a.amount } });
+    const loans = new Set();
+    for (const a of original.allocations) {
+      const i = await Instalment.findById(a.instalment);
+      if (!i) continue;
+      i.paidAmount = Math.max(0, (i.paidAmount || 0) - a.amount);
+      i.payments = (i.payments || []).filter((p) => p.entryNo !== original.entryNo);
+      if (i.paidAmount < i.amount) i.paidAt = undefined; // unpaid again: it counts as on time only if paid again in time
+      await i.save();
+      loans.add(String(i.loan));
+    }
+    for (const id of loans) await refreshLoan(id);
   }
   original.reversedBy = reversal._id; // the only change ever made to an original: a link to its reversal
   await original.save();
-  ok(res, { entryNo: original.entryNo, reversal: reversal.entryNo, amount: original.amount, reason }, 201,
-    original.entryNo + ' reversed by ' + reversal.entryNo + '. ' + member.name + ' will see the reason.');
+  // The member is told by SMS (sent only after the database change is saved; notify() never throws).
+  const WHAT = { instalment_payment: 'instalment payment', savings_deposit: 'savings deposit', savings_withdrawal: 'savings withdrawal' };
+  const fresh = await Member.findById(member._id).select('savingsBalance').lean();
+  let after = '';
+  if (original.type === 'instalment_payment') after = 'The instalment is unpaid again';
+  else if (fresh) after = 'Savings balance now ' + fresh.savingsBalance + ' taka';
+  const sms = await notify({ event: 'entry_reversed', to: member.phone, recipientName: member.name, member: member._id, memberCode: member.memberCode, branch: original.branch, ref: original.entryNo,
+    vars: { entryNo: original.entryNo, what: WHAT[original.type] || original.type.replace(/_/g, ' '), amount: original.amount, reversalNo: reversal.entryNo, reason, after }, sentBy: req.user.name });
+  ok(res, { entryNo: original.entryNo, reversal: reversal.entryNo, amount: original.amount, reason, sms: sms ? { status: sms.status, to: sms.to } : null }, 201,
+    original.entryNo + ' reversed by ' + reversal.entryNo + '. ' + member.name + ' will see the reason and gets an SMS.');
 });

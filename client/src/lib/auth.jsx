@@ -41,13 +41,9 @@ export function AuthProvider({ children }) {
     const res = await api('/auth/login', { method: 'POST', body: { phone, password } });
     return startSession(res.data, remember);
   };
-  const loginWithGoogle = async (credential, remember = true) => {
-    const res = await api('/auth/google', { method: 'POST', body: { credential } });
-    return startSession(res.data, remember);
-  };
   const logout = () => { setToken(null); setUser(null); setMember(null); };
 
-  return <AuthContext.Provider value={{ user, member, ready, login, loginWithGoogle, startSession, logout, refresh }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, member, ready, login, startSession, logout, refresh }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);

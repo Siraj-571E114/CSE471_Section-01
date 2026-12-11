@@ -12,5 +12,7 @@ router.post('/loan-reviews/:appCode/start', ...manager, c.start);
 router.patch('/loan-reviews/:appCode/decision', ...manager, c.decide);
 router.post('/loan-reviews/:appCode/disburse', ...manager, c.disburse);
 router.get('/loan-audit', ...staff, c.auditLog);
+// Module 3: run the AI document check again
+router.post('/loan-reviews/:appCode/documents/:fileName/ai-check', ...staff, c.recheckDocument);
 
 module.exports = router;

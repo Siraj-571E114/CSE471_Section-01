@@ -33,4 +33,20 @@ function nextMeetingDate(meetingDay, today = dhakaToday()) {
 const dayStart = (iso) => new Date(iso + 'T00:00:00.000+06:00');
 const dayEnd = (iso) => new Date(iso + 'T23:59:59.999+06:00');
 
-module.exports = { dhakaToday, isIsoDate, weekdayOf, addDays, lastMeetingDate, nextMeetingDate, dayStart, dayEnd };
+// Module 3 helpers
+// The Dhaka calendar day of any Date ("2026-12-09").
+const dhakaDate = (d) => new Date(new Date(d).getTime() + DHAKA_OFFSET_MS).toISOString().slice(0, 10);
+// Whole days from a to b (both "YYYY-MM-DD"); negative if b is earlier.
+const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 86400000);
+// Same day n months later; the 29th-31st become the last day of a shorter month.
+function addMonths(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  first.setUTCDate(Math.min(d, last));
+  return first.toISOString().slice(0, 10);
+}
+// Noon in Dhaka on that day, the time used for due dates so they never slip a day across time zones.
+const noonOf = (iso) => new Date(iso + 'T12:00:00+06:00');
+
+module.exports = { dhakaToday, isIsoDate, weekdayOf, addDays, lastMeetingDate, nextMeetingDate, dayStart, dayEnd, dhakaDate, daysBetween, addMonths, noonOf };

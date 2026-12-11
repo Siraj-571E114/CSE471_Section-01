@@ -26,6 +26,8 @@ app.use('/api', require('./routes/complaint.routes'));
 app.use('/api', require('./routes/savings.routes'));
 app.use('/api', require('./routes/loanReview.routes'));
 app.use('/api', require('./routes/sms.routes'));
+// Module 3 (all members) + faculty suggestions
+app.use('/api', require('./routes/module3.routes'));
 // Assignment 3 (Member-2): loan ladder and loan applications (Module 2 website uses these too)
 app.use('/api', require('./routes/ladder.routes'));
 app.use('/api', require('./routes/application.routes'));

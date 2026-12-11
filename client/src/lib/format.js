@@ -27,7 +27,7 @@ export const groupNid = (nid) => String(nid || '').replace(/\D/g, '').replace(/(
 
 export const initials = (name) => String(name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
-export const ENTRY_LABEL = { savings_deposit: 'Savings deposit', instalment_payment: 'Instalment', reversal: 'Reversal' };
+export const ENTRY_LABEL = { savings_deposit: 'Savings deposit', savings_withdrawal: 'Savings withdrawal', instalment_payment: 'Instalment', reversal: 'Reversal' };
 export const CATEGORY_LABEL = { loan: 'Loan', payment: 'Payment', staff: 'Staff behaviour', other: 'Other' };
 
 // ---------- Module 2 ----------

@@ -54,3 +54,34 @@ export async function api(path, { method = 'GET', body, form } = {}) {
   }
   return data; // { success, message?, data }
 }
+
+// Opens a PDF (or downloads a file) from an API route that needs the login token.
+// openFile('/receipts/R-0565.pdf')  ·  openFile('/reports/branch-summary?format=xlsx', { download: 'summary.xlsx' })
+export async function openFile(path, { download } = {}) {
+  const token = getToken();
+  // Open the tab first (inside the click) so pop-up blockers allow it, then fill it in.
+  const win = download ? null : window.open('', '_blank');
+  let res;
+  try {
+    res = await fetch('/api' + path, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+  } catch {
+    if (win) win.close();
+    throw new ApiError('Cannot reach the Kisti server. Is it running on port 1237?', 0);
+  }
+  if (!res.ok) {
+    if (win) win.close();
+    const data = await res.json().catch(() => null);
+    throw new ApiError((data && data.message) || 'Could not open the file (' + res.status + ')', res.status);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  if (win) win.location.href = url;
+  else {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = download;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}

@@ -9,6 +9,7 @@ const { computeLadder, baseRules, amountRules, summarise } = require('../service
 const { findMember, findProduct, memberContext, findApplication, assertMemberAccess } = require('../services/lookups');
 const { audit } = require('../services/audit');
 const { HttpError, asyncHandler, ok, requireNumber, requireString } = require('../utils/http');
+const { checkLoanDocument, inBackground } = require('../services/documentAi');
 const { UPLOAD_DIR } = require('../config');
 
 const MAIN_PATH = ['Submitted', 'Under Review', 'Approved', 'Disbursed', 'Closed'];
@@ -179,8 +180,10 @@ exports.uploadDocument = asyncHandler(async (req, res) => {
     fs.rmSync(req.file.path, { force: true });
     throw new HttpError(409, 'Documents cannot be added once an application is ' + app.status);
   }
-  app.documents.push({ originalName: req.file.originalname, fileName: req.file.filename, mimeType: req.file.mimetype, size: req.file.size });
+  app.documents.push({ originalName: req.file.originalname, fileName: req.file.filename, mimeType: req.file.mimetype, size: req.file.size, aiCheck: { status: 'pending' } });
   await app.save();
+  // Module 3 (Member-1): the AI checks the document in the background
+  inBackground(checkLoanDocument(app._id, req.file.filename));
   await audit({ app, member: app.member, user: req.user, action: 'document_added', details: { file: req.file.originalname, size: req.file.size } });
   ok(res, { appCode: app.appCode, documents: withDocUrls(app).documents }, 201, 'Document uploaded');
 });

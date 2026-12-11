@@ -1,5 +1,7 @@
 // Fills the database with realistic sample data for Module 1 and the Assignment 3 APIs.
 // Run with:  npm run seed   (safe to run again; it wipes and recreates the sample data)
+// SMS sent while seeding (e.g. reminders from the daily job) are never sent for real.
+process.env.SMS_PROVIDER = 'simulated';
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
@@ -20,10 +22,22 @@ const Complaint = require('./models/Complaint');
 const SavingsAccount = require('./models/SavingsAccount');
 const LoanAudit = require('./models/LoanAudit');
 const SmsLog = require('./models/SmsLog');
+const WithdrawalRequest = require('./models/WithdrawalRequest');
+const Faq = require('./models/Faq');
+const AssistantQuestion = require('./models/AssistantQuestion');
+const Payment = require('./models/Payment');
+const EmailLog = require('./models/EmailLog');
+const Draft = require('./models/Draft');
+const JobRun = require('./models/JobRun');
+const KistiRecord = require('./models/KistiRecord');
+const { issueRecord } = require('./services/recordStore');
+const { shareWindow } = require('./services/kistiRecord');
+const { createSchedule, markPaid } = require('./services/loanAccount');
+const { runDaily } = require('./services/jobs');
 const { Counter, nextCode } = require('./models/Counter');
 const { monthlyInstalment } = require('./services/ladder');
 const { schedule, effectiveRate } = require('./services/loanMath');
-const { dhakaToday, addDays, lastMeetingDate } = require('./services/dates');
+const { dhakaToday, addDays, addMonths, lastMeetingDate } = require('./services/dates');
 const { broughtForward } = require('./services/passbook');
 const { smsText, smsSegments } = require('./services/smsTemplates');
 
@@ -49,11 +63,11 @@ async function seed() {
   await connectDB();
   await Promise.all([
     User, Member, Loan, LoanProduct, LoanApplication, MembershipApplication, Samity, Instalment, LedgerEntry, CollectionSheet, Complaint, Counter,
-    SavingsAccount, SmsLog
+    SavingsAccount, SmsLog, WithdrawalRequest, Faq, AssistantQuestion, Payment, EmailLog, Draft, JobRun, KistiRecord
   ].map((M) => M.deleteMany({})));
   // The audit log refuses changes through the model, so the sample copy is cleared directly.
   await mongoose.connection.collection(LoanAudit.collection.name).deleteMany({});
-  await Promise.all([Member, LedgerEntry, Samity, CollectionSheet, SavingsAccount].map((M) => M.syncIndexes()));
+  await Promise.all([Member, LedgerEntry, Samity, CollectionSheet, SavingsAccount, Draft, Instalment].map((M) => M.syncIndexes()));
   const hash = await bcrypt.hash(PASSWORD, 10);
   const today = dhakaToday();
 
@@ -97,19 +111,21 @@ async function seed() {
     { memberCode: 'M-1008', name: 'Shirin Akter', phone: '01711000008', nid: '1994261234574', branch: 'Mohammadpur', samity: 'Beli', joinedAt: new Date('2025-06-11'), savingsBalance: 3100, monthlyIncome: 11000, expectedWeeklySavings: 150 },
     { memberCode: 'M-1009', name: 'Hasna Hena', phone: '01711000009', nid: '1989261234575', samity: '', joinedAt: new Date('2026-09-02'), savingsBalance: 600, monthlyIncome: 10000, expectedWeeklySavings: 100 },
     // Joined at the branch on paper and has no online login yet: try Sign up > "I'm already a member"
-    { memberCode: 'M-1010', name: 'Kulsum Begum', phone: '01711000010', nid: '1984261234576', samity: '', joinedAt: new Date('2025-08-19'), savingsBalance: 2350, monthlyIncome: 9000, expectedWeeklySavings: 100, offline: true }
+    { memberCode: 'M-1010', name: 'Kulsum Begum', phone: '01711000010', nid: '1984261234576', samity: '', joinedAt: new Date('2025-08-19'), savingsBalance: 2350, monthlyIncome: 9000, expectedWeeklySavings: 100, offline: true },
+    // Module 3: one instalment left on her loan; pay it online to see the loan close and the clearance certificate
+    { memberCode: 'M-1011', name: 'Jesmin Ara', phone: '01711000011', nid: '1993261234577', samity: 'Kodom', joinedAt: new Date('2025-03-05'), savingsBalance: 3400, monthlyIncome: 12000, expectedWeeklySavings: 200 }
   ];
   const members = await Member.insertMany(people.map((p) => ({ branch: 'Mirpur', membershipStatus: 'approved', ...p })));
   const M = Object.fromEntries(members.map((m) => [m.memberCode, m]));
   const online = members.filter((m) => !people.find((p) => p.memberCode === m.memberCode).offline);
-  const memberUsers = await User.insertMany(online.map((m) => ({ name: m.name, phone: m.phone, passwordHash: hash, role: 'member', branch: m.branch, member: m._id })));
+  const memberUsers = await User.insertMany(online.map((m) => ({ name: m.name, phone: m.phone, passwordHash: hash, role: 'member', branch: m.branch, member: m._id, email: m.memberCode === 'M-1001' ? 'rahima.begum@example.com' : undefined })));
   await Promise.all(online.map((m, i) => Member.updateOne({ _id: m._id }, { user: memberUsers[i]._id })));
 
   // ---------- Samities (Feature 3) ----------
   const samity = async (name, area, branch, meetingDay, manager, codes) =>
     Samity.create({ code: await nextCode('samity'), name, area, branch, meetingDay, manager: manager._id, members: codes.map((c) => ({ member: M[c]._id, joinedAt: M[c].joinedAt })) });
   const shapla = await samity('Shapla', 'Mirpur 10, Block C', 'Mirpur', 'Saturday', kamal, ['M-1001', 'M-1002', 'M-1005', 'M-1006']);
-  await samity('Kodom', 'Pallabi, Section 11', 'Mirpur', 'Tuesday', kamal, ['M-1003', 'M-1004', 'M-1007']);
+  await samity('Kodom', 'Pallabi, Section 11', 'Mirpur', 'Tuesday', kamal, ['M-1003', 'M-1004', 'M-1007', 'M-1011']);
   await samity('Beli', 'Mohammadpur Town Hall', 'Mohammadpur', 'Thursday', farzana, ['M-1008']);
 
   // ---------- Past loans (Assignment 3 ladder) and active loans with instalments ----------
@@ -145,6 +161,25 @@ async function seed() {
     ...Array.from({ length: 12 }, (_, i) => ({ loan: L['L-0202']._id, member: M['M-1002']._id, seq: i + 1, amount: salmaEmi, dueDate: daysAgo(160 - (i + 1) * 30), paidAmount: i < 4 ? salmaEmi : 0 })) // Salma: number 5 is 10 days overdue
   ]);
 
+  // ---------- Module 3: repayment details on the loans above ----------
+  // Paid instalments were paid on their due date (on time). Closed loans get their clearance certificate.
+  await Instalment.updateMany({ $expr: { $gte: ['$paidAmount', '$amount'] } }, [{ $set: { paidAt: '$dueDate', payments: [{ amount: '$amount', at: '$dueDate', channel: 'cash' }] } }]);
+  const agriRate = (await LoanProduct.findOne({ code: 'agri' }).lean()).annualRate;
+  const bizRate = (await LoanProduct.findOne({ code: 'biz' }).lean()).annualRate;
+  await Loan.updateMany({ loanCode: { $in: ['L-0501', 'L-0601'] } }, { frequency: 'weekly', annualRate: agriRate });
+  await Loan.updateOne({ loanCode: 'L-0202' }, { frequency: 'monthly', annualRate: 24, instalmentAmount: salmaEmi, productCode: 'biz', tenureMonths: 12 });
+  for (const l of loans.filter((x) => x.status === 'closed')) {
+    await Loan.updateOne({ _id: l._id }, { frequency: 'monthly', clearance: { ref: await nextCode('clearance'), issuedAt: l.closedAt } });
+  }
+  // Jesmin (M-1011): 10,000 over 6 months, 5 instalments paid on time, the last one due in 4 days
+  const jesminLoan = await Loan.create({ loanCode: 'L-0701', member: M['M-1011']._id, amount: 10000, status: 'active', productCode: 'biz', tenureMonths: 6, disbursedAt: noonOf(addMonths(addDays(today, 4), -6)), instalmentsTotal: 6, instalmentsPaidOnTime: 0, disbursement: { method: 'cash', byName: kamal.name } });
+  await createSchedule(jesminLoan, { annualRate: bizRate, frequency: 'monthly', member: M['M-1011'] });
+  for (const inst of await Instalment.find({ loan: jesminLoan._id, seq: { $lte: 5 } }).sort('seq')) {
+    const at = inst.dueDate;
+    const entry = await LedgerEntry.create({ entryNo: await nextCode('receipt'), member: M['M-1011']._id, branch: 'Mirpur', type: 'instalment_payment', amount: inst.amount, channel: 'cash', loan: jesminLoan._id, allocations: [{ instalment: inst._id, amount: inst.amount }], note: 'Instalment ' + inst.seq + ' of L-0701 at the branch', recordedBy: kamal._id, recordedByName: kamal.name, createdAt: at, updatedAt: at });
+    await markPaid([{ instalment: inst._id, amount: inst.amount }], { entryNo: entry.entryNo, at, channel: 'cash' });
+  }
+
   // ---------- Module 2 (Member-1): earlier savings deposits made at the branch counter ----------
   // [member, days before the latest Saturday meeting, amount]
   const counter = [
@@ -152,7 +187,7 @@ async function seed() {
     ['M-1008', 130, 300], ['M-1006', 120, 300], ['M-1007', 110, 500], ['M-1001', 106, 300], ['M-1004', 95, 400],
     ['M-1005', 90, 1000], ['M-1003', 50, 300], ['M-1001', 75, 600], ['M-1008', 70, 300], ['M-1007', 64, 600],
     ['M-1006', 60, 300], ['M-1004', 55, 400], ['M-1005', 48, 800], ['M-1001', 44, 300], ['M-1010', 42, 250],
-    ['M-1009', 40, 200], ['M-1003', 20, 300], ['M-1007', 18, 500], ['M-1004', 12, 300], ['M-1008', 10, 300], ['M-1009', 6, 200]
+    ['M-1009', 40, 200], ['M-1011', 35, 400], ['M-1011', 14, 400], ['M-1003', 20, 300], ['M-1007', 18, 500], ['M-1004', 12, 300], ['M-1008', 10, 300], ['M-1009', 6, 200]
   ].sort((a, b) => b[1] - a[1]);
   for (const [code, back, amount] of counter) {
     const at = noonOf(addDays(lastMeetingDate('Saturday', today), -back));
@@ -188,6 +223,15 @@ async function seed() {
   const rev = await LedgerEntry.create({ entryNo: await nextCode('receipt'), member: M['M-1001']._id, branch: 'Mirpur', type: 'reversal', amount: 500, reversalOf: dup._id, reason: 'Entered twice by mistake at the meeting', note: 'Reversal of ' + dup.entryNo, recordedBy: kamal._id, recordedByName: kamal.name, createdAt: new Date(noonOf(dupDate).getTime() + 3600000) });
   dup.reversedBy = rev._id;
   await dup.save();
+
+  // ---------- Module 3 (Member-1): savings withdrawal requests ----------
+  const wr = async (w) => WithdrawalRequest.create({ code: await nextCode('withdrawal'), member: M[w.member]._id, branch: M[w.member].branch, balanceAtRequest: M[w.member].savingsBalance + (w.paid || 0), requestedBy: { role: 'member', name: M[w.member].name }, createdAt: w.at, updatedAt: w.at, ...w, member: M[w.member]._id });
+  const shirinW = await wr({ member: 'M-1008', amount: 1000, reason: 'Repair the roof before the rains', status: 'Approved', paid: 1000, at: daysAgo(13), decision: { by: farzana._id, byName: farzana.name, at: daysAgo(12), reason: 'Balance stays above the minimum. Paid in cash at the branch.' } });
+  const shirinEntry = await LedgerEntry.create({ entryNo: await nextCode('receipt'), member: M['M-1008']._id, branch: 'Mohammadpur', type: 'savings_withdrawal', amount: 1000, withdrawal: shirinW._id, note: 'Withdrawal ' + shirinW.code + ': ' + shirinW.reason, recordedBy: farzana._id, recordedByName: farzana.name, createdAt: daysAgo(12), updatedAt: daysAgo(12) });
+  await WithdrawalRequest.updateOne({ _id: shirinW._id }, { entryNo: shirinEntry.entryNo });
+  await wr({ member: 'M-1006', amount: 4000, reason: 'Buy a new phone', status: 'Rejected', at: daysAgo(6), decision: { by: kamal._id, byName: kamal.name, at: daysAgo(5), reason: 'You have two overdue instalments. Please clear them first, then ask again.' } });
+  await wr({ member: 'M-1005', amount: 3000, reason: 'School admission fees for my son', at: daysAgo(1) });
+  await wr({ member: 'M-1007', amount: 2000, reason: "My mother's medicine and hospital treatment", at: new Date(Date.now() - 3 * 3600000) });
 
   // ---------- Module 2 (Member-1): one savings account per member ----------
   // "Brought forward" is the balance from the paper passbook, before the first entry in Kisti.
@@ -248,9 +292,15 @@ async function seed() {
       createdAt: a.at, ...a
     });
   };
-  await application({ fullName: 'Sharmin Akter', phone: '01711000101', nid: '1993261234581', dob: new Date('1993-04-12'), occupation: 'Tailor', monthlyIncome: 14000, nominee: { name: 'Abdul Karim', relation: 'Husband', phone: '01711000102', nid: '' }, at: daysAgo(2), hue: 330 });
-  await application({ fullName: 'Hasina Begum', phone: '01711000103', nid: '1979261234582', dob: new Date('1979-09-30'), occupation: 'Vegetable seller', monthlyIncome: 11000, nominee: { name: 'Jamal Uddin', relation: 'Son', phone: '01711000104', nid: '' }, at: daysAgo(1), hue: 200, address: { line: 'Bauniabadh, Lane 3', upazila: 'Pallabi', district: 'Dhaka' } });
-  await application({ fullName: 'Lovely Khatun', phone: '01711000105', nid: '1996261234583', dob: new Date('1996-01-21'), occupation: 'Beautician', monthlyIncome: 15000, branch: 'Mohammadpur', nominee: { name: 'Rina Khatun', relation: 'Sister', phone: '01711000106', nid: '' }, at: daysAgo(1), hue: 40, address: { line: 'Shyamoli Ring Road', upazila: 'Mohammadpur', district: 'Dhaka' } });
+  const aiPassed = (type) => ({ status: 'passed', documentType: type, model: 'gemini-3.5-flash-lite', checkedAt: daysAgo(1), reasons: [], checks: [
+    { check: type === 'nid' ? 'Is an NID card' : 'Is a supporting document', passed: true, detail: 'Looks like: ' + (type === 'nid' ? 'NID card' : 'Trade licence') },
+    { check: 'Clear and readable', passed: true, detail: 'Text is clear' }, { check: 'Name matches the member', passed: true, detail: 'Name on the document matches' }] });
+  await application({ aiCheck: aiPassed('nid'), fullName: 'Sharmin Akter', phone: '01711000101', nid: '1993261234581', dob: new Date('1993-04-12'), occupation: 'Tailor', monthlyIncome: 14000, nominee: { name: 'Abdul Karim', relation: 'Husband', phone: '01711000102', nid: '' }, at: daysAgo(2), hue: 330 });
+  await application({ aiCheck: { status: 'flagged', documentType: 'nid', model: 'gemini-3.5-flash-lite', checkedAt: daysAgo(1),
+    reasons: ['The photo is blurry, so the NID number cannot be read'], advice: 'Please take a new photo of the front of your NID in daylight, flat on a table, with no glare.',
+    checks: [{ check: 'Is an NID card', passed: true, detail: 'Looks like: NID card' }, { check: 'Clear and readable', passed: false, detail: 'Blurry, with glare over the number' },
+      { check: 'Name matches the applicant', passed: true, detail: 'Document says "Hasina Begum"' }, { check: 'NID number matches', passed: false, detail: 'No NID number could be read' }] }, fullName: 'Hasina Begum', phone: '01711000103', nid: '1979261234582', dob: new Date('1979-09-30'), occupation: 'Vegetable seller', monthlyIncome: 11000, nominee: { name: 'Jamal Uddin', relation: 'Son', phone: '01711000104', nid: '' }, at: daysAgo(1), hue: 200, address: { line: 'Bauniabadh, Lane 3', upazila: 'Pallabi', district: 'Dhaka' } });
+  await application({ aiCheck: { status: 'unchecked', model: 'none', checkedAt: daysAgo(1), reasons: ['AI check is not set up (no GEMINI_API_KEY). Please check the photo yourself.'], checks: [] }, fullName: 'Lovely Khatun', phone: '01711000105', nid: '1996261234583', dob: new Date('1996-01-21'), occupation: 'Beautician', monthlyIncome: 15000, branch: 'Mohammadpur', nominee: { name: 'Rina Khatun', relation: 'Sister', phone: '01711000106', nid: '' }, at: daysAgo(1), hue: 40, address: { line: 'Shyamoli Ring Road', upazila: 'Mohammadpur', district: 'Dhaka' } });
   const rejected = await application({ fullName: 'Jharna Rani', phone: '01711000107', nid: '1986261234584', dob: new Date('1986-07-08'), occupation: 'Day labourer', monthlyIncome: 9000, nominee: { name: 'Shyamal Das', relation: 'Husband', phone: '01711000108', nid: '' }, at: daysAgo(6), hue: 120 });
   rejected.status = 'Rejected';
   rejected.decision = { by: kamal._id, byName: kamal.name, at: daysAgo(5), reason: 'NID photo is unclear. Please re-take it in daylight and apply again.' };
@@ -305,13 +355,15 @@ async function seed() {
   // KST-A-3002: Rokeya, new and waiting for the manager (eligible; try Approve)
   await loanApp({
     appCode: 'KST-A-3002', member: 'M-1007', productCode: 'biz', amount: 18000, tenureMonths: 12, purpose: 'A second sewing machine for my tailoring shop', monthlyIncome: 13000, monthlyExpenses: 7000,
-    documents: [seedDoc('KST-A-3002', 'Trade licence', '#8B5CF6'), seedDoc('KST-A-3002', 'Machine quotation', '#FF3D81')],
+    documents: [{ ...seedDoc('KST-A-3002', 'Trade licence', '#8B5CF6'), aiCheck: aiPassed('trade_licence') }, { ...seedDoc('KST-A-3002', 'Machine quotation', '#FF3D81'), aiCheck: { ...aiPassed('quotation_or_invoice'), checks: [{ check: 'Is a supporting document', passed: true, detail: 'Looks like: Quotation or bill' }, { check: 'Clear and readable', passed: true, detail: 'Text is clear' }] } }],
     steps: [step('Submitted', 'submitted', daysAgo(2), { note: 'Application submitted by member', memberName: 'Rokeya Khatun' })]
   });
   // KST-A-3003: Shirin (Mohammadpur), already under review by Farzana
   await loanApp({
     appCode: 'KST-A-3003', member: 'M-1008', productCode: 'agri', amount: 15000, tenureMonths: 6, purpose: 'Two goats and feed for the rainy season', monthlyIncome: 11000, monthlyExpenses: 6000,
-    documents: [seedDoc('KST-A-3003', 'Livestock quotation', '#0EA5A4')],
+    documents: [{ ...seedDoc('KST-A-3003', 'Livestock quotation', '#0EA5A4'), aiCheck: { status: 'flagged', documentType: 'quotation_or_invoice', model: 'gemini-3.5-flash-lite', checkedAt: daysAgo(3),
+      reasons: ['The name on the document ("Rashed Mia") does not match the member'], advice: 'Please upload a quotation in your own name, or ask the seller to add your name.',
+      checks: [{ check: 'Is a supporting document', passed: true, detail: 'Looks like: Quotation or bill' }, { check: 'Clear and readable', passed: true, detail: 'Text is clear' }, { check: 'Name matches the member', passed: false, detail: 'Document says "Rashed Mia"' }] } }],
     review: { startedBy: farzana._id, startedByName: farzana.name, startedAt: daysAgo(1) },
     steps: [
       step('Submitted', 'submitted', daysAgo(3), { note: 'Application submitted by member', memberName: 'Shirin Akter' }),
@@ -403,6 +455,41 @@ async function seed() {
     sms('complaint_resolved', M['M-1007'].phone, 'Rokeya Khatun', M['M-1007'], 'C-0104', { ticketNo: 'C-0104', note: 'Meeting moved to Pallabi Primary School' }, daysAgo(10))
   ]);
 
+  // ---------- Module 3 (Member-2): help assistant FAQ, written by managers ----------
+  const faqs = [
+    ['loans', 'How much can I borrow?', 'Your limit grows with your record. The first loan is up to 20,000 taka. Each loan repaid on time moves you up one level (25,000, 31,500, 39,500, 46,000), but never more than 5 times your savings. See Loans > Loan ladder.', 'আমি কত টাকা ঋণ নিতে পারব?', 'আপনার রেকর্ড অনুযায়ী সীমা বাড়ে। প্রথম ঋণ সর্বোচ্চ ২০,০০০ টাকা। প্রতিটি ঋণ সময়মতো শোধ করলে এক ধাপ উপরে যান (২৫,০০০, ৩১,৫০০, ৩৯,৫০০, ৪৬,০০০), তবে সঞ্চয়ের ৫ গুণের বেশি নয়।', ['limit', 'ladder', 'borrow', 'সীমা']],
+    ['loans', 'Who can apply for a loan?', 'You need: approved membership, at least 6 months as a member, no overdue instalments, no other active loan, and an instalment of no more than 40% of your monthly income.', 'কে ঋণের আবেদন করতে পারে?', 'অনুমোদিত সদস্যপদ, কমপক্ষে ৬ মাসের সদস্য, কোনো বকেয়া কিস্তি নেই, অন্য কোনো চলমান ঋণ নেই, এবং কিস্তি মাসিক আয়ের ৪০% এর বেশি নয়।', ['eligible', 'apply', 'rules', 'আবেদন']],
+    ['loans', 'How long does a loan decision take?', 'Most applications are decided within 3 working days. You can follow every step under Loans > My loans. You also get an SMS when the decision is made.', 'ঋণের সিদ্ধান্ত পেতে কত দিন লাগে?', 'বেশিরভাগ আবেদনের সিদ্ধান্ত ৩ কর্মদিবসের মধ্যে হয়। "আমার ঋণ" পাতায় প্রতিটি ধাপ দেখতে পাবেন। সিদ্ধান্ত হলে SMS পাবেন।', ['decision', 'wait', 'time', 'সিদ্ধান্ত']],
+    ['loans', 'What does "Changes requested" mean?', 'The manager needs something changed before deciding, for example a lower amount or another document. Open the application, read the note, edit it and press Resubmit.', '"পরিবর্তন চাওয়া হয়েছে" মানে কী?', 'সিদ্ধান্তের আগে ম্যানেজার কিছু পরিবর্তন চান, যেমন কম টাকা বা অন্য কাগজ। আবেদনটি খুলুন, নোট পড়ুন, ঠিক করে আবার জমা দিন।', ['changes', 'resubmit', 'পরিবর্তন']],
+    ['payments', 'How can I pay my instalment?', 'Pay in cash at your samity meeting or the branch, or online with bKash, Nagad or a card under Loans > Repayments > Pay online. You get an SMS receipt every time.', 'কিস্তি কীভাবে দেব?', 'সমিতির সভায় বা শাখায় নগদে দিন, অথবা "কিস্তি পরিশোধ" পাতায় বিকাশ, নগদ বা কার্ডে অনলাইনে দিন। প্রতিবার SMS রসিদ পাবেন।', ['pay', 'bkash', 'nagad', 'online', 'কিস্তি', 'বিকাশ']],
+    ['payments', 'What happens if I pay late?', 'An instalment paid more than 3 days after its due date counts as late. Late payments slow your loan ladder, and you get reminder SMS at 1 and 7 days overdue. There is no extra fine.', 'দেরিতে কিস্তি দিলে কী হবে?', 'নির্ধারিত তারিখের ৩ দিন পরে দিলে দেরি ধরা হয়। এতে ঋণের ধাপ বাড়তে দেরি হয়, এবং ১ ও ৭ দিন পরে মনে করিয়ে দেওয়ার SMS যায়। কোনো জরিমানা নেই।', ['late', 'overdue', 'fine', 'দেরি', 'বকেয়া']],
+    ['payments', 'I paid but the record is wrong. What do I do?', 'Open My transactions, find the entry and press "Flag a wrong entry". It goes straight to head office. Records are never edited; a mistake is fixed with a reversal.', 'টাকা দিয়েছি কিন্তু হিসাব ভুল। কী করব?', '"আমার লেনদেন" পাতায় এন্ট্রিটি খুঁজে "ভুল এন্ট্রি জানান" চাপুন। এটি সরাসরি প্রধান কার্যালয়ে যাবে।', ['wrong', 'mistake', 'flag', 'ভুল']],
+    ['savings', 'How do I withdraw my savings?', 'Go to Savings > Withdraw, enter the amount and the reason. The manager approves or rejects it with a reason, and you get an SMS. A minimum balance must stay in the account.', 'সঞ্চয় কীভাবে তুলব?', '"সঞ্চয়" পাতায় "টাকা তুলুন" চাপুন, টাকার পরিমাণ ও কারণ লিখুন। ম্যানেজার কারণসহ অনুমোদন বা বাতিল করবেন এবং আপনি SMS পাবেন। হিসাবে ন্যূনতম জমা রাখতে হবে।', ['withdraw', 'savings', 'তোলা', 'সঞ্চয়']],
+    ['savings', 'How much should I save each week?', 'Your samity sets a weekly amount, usually 100 to 500 taka. Saving regularly raises your loan limit, because the limit can be up to 5 times your savings.', 'প্রতি সপ্তাহে কত সঞ্চয় করব?', 'আপনার সমিতি সাপ্তাহিক পরিমাণ ঠিক করে, সাধারণত ১০০ থেকে ৫০০ টাকা। নিয়মিত সঞ্চয় করলে ঋণের সীমা বাড়ে।', ['weekly', 'deposit', 'জমা']],
+    ['membership', 'How do I become a member?', 'Press Sign up > I am new, fill in the form with your NID and a photo, and choose your branch. You can stop half way and continue later. The branch manager decides within a few days.', 'কীভাবে সদস্য হব?', '"সাইন আপ" চাপুন, NID ও ছবি দিয়ে ফর্ম পূরণ করুন এবং শাখা বেছে নিন। মাঝপথে থেমে পরে আবার শুরু করতে পারবেন।', ['member', 'join', 'register', 'সদস্য']],
+    ['other', 'How do I get my statement or clearance certificate?', 'Go to Statements to download any month as a PDF or have it emailed. When a loan is fully repaid, its clearance certificate appears on the loan page.', 'আমার স্টেটমেন্ট বা ছাড়পত্র কীভাবে পাব?', '"স্টেটমেন্ট" পাতায় যেকোনো মাসের PDF নামাতে বা ইমেইলে পেতে পারেন। ঋণ পুরো শোধ হলে ঋণের পাতায় ছাড়পত্র পাবেন।', ['statement', 'certificate', 'clearance', 'স্টেটমেন্ট', 'ছাড়পত্র']],
+    ['other', 'What are the branch opening hours?', 'Branches are open Sunday to Thursday, 9 am to 5 pm, and closed on public holidays. Samity meetings run on their own weekday, at the meeting place.', 'শাখা কখন খোলা থাকে?', 'শাখা রবিবার থেকে বৃহস্পতিবার সকাল ৯টা থেকে বিকেল ৫টা পর্যন্ত খোলা, সরকারি ছুটিতে বন্ধ। সমিতির সভা নিজ নিজ দিনে, সভার জায়গায় হয়।', ['hours', 'open', 'branch', 'সময়']]
+  ];
+  for (const [category, question, answer, questionBn, answerBn, tags] of faqs) {
+    await Faq.create({ code: await nextCode('faq'), category, question, answer, questionBn, answerBn, tags, updatedByName: kamal.name });
+  }
+  await AssistantQuestion.insertMany([
+    { member: M['M-1005']._id, branch: 'Mirpur', question: 'Can I pay next week\'s instalment early this week?', language: 'en', answer: 'I am not sure about that. Please ask your branch manager, or use the complaint form.', answerable: false, source: 'none', createdAt: daysAgo(2) },
+    { member: M['M-1006']._id, branch: 'Mirpur', question: 'আমার সঞ্চয়ের উপর কত মুনাফা পাব?', language: 'bn', answer: 'এ বিষয়ে আমি নিশ্চিত নই। দয়া করে শাখা ব্যবস্থাপককে জিজ্ঞেস করুন বা অভিযোগ ফর্ম ব্যবহার করুন।', answerable: false, source: 'none', createdAt: daysAgo(1) },
+    { member: M['M-1001']._id, branch: 'Mirpur', question: 'How much can I borrow now?', language: 'en', answer: 'Your current limit is 39,500 taka (level 4 of 5).', answerable: true, source: 'account', faqCodes: ['F-001'], createdAt: daysAgo(3) }
+  ]);
+
+  // ---------- Module 3: the daily job (repayment status, reminder SMS, risk scores) ----------
+  const daily = await runDaily({ trigger: 'seed', byName: 'Seed script', force: true });
+
+  // ---------- Module 3: a signed Kisti Record for Rahima, shared 3 days ago and checked once by a bank ----------
+  const rahimaMember = await Member.findOne({ memberCode: 'M-1001' }).lean();
+  const sharedRecord = await issueRecord(rahimaMember, 'download');
+  await KistiRecord.updateOne({ _id: sharedRecord._id }, {
+    share: shareWindow(new Date(Date.now() - 3 * 86400000)),
+    verifications: [{ at: new Date(Date.now() - 2 * 86400000), result: 'genuine', device: 'Phone · Chrome' }]
+  });
+
   console.log('\nSample data added. Every account below uses the password: ' + PASSWORD + '\n');
   console.table([
     { role: 'admin', name: admin.name, phone: admin.phone, branch: 'Head office' },
@@ -412,6 +499,8 @@ async function seed() {
   ]);
   console.log('Membership applications to review: MA-0001, MA-0002 (Mirpur), MA-0003 (Mohammadpur). Status lookup: MA-0004 + 01711000107.');
   console.log('Module 2: loan reviews KST-A-3002 (Submitted), KST-A-3004 (Approved, disburse it), KST-A-3003 (Mohammadpur). SMS log has 1 failed message to retry.');
+  console.log('Module 3: withdrawals WR-0003/WR-0004 pending; Jesmin Ara (01711000011) has 1 instalment left, pay it online to close L-0701; Help FAQ has 12 entries. Rahima\'s Kisti Record ' + sharedRecord.code + ' is shared (open /me/record).');
+  console.log('Daily job: ' + (daily.status || '') + ' ' + JSON.stringify(daily.result || daily.error || {}));
   console.log('Sign-up demos: activate M-1010 (phone 01711000010, NID 1984261234576). Staff request waiting: Tanvir Ahmed (Admin > Staff).\n');
   await mongoose.disconnect();
 }

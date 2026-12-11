@@ -1,5 +1,7 @@
 // Feature 02 (Member-2): apply for a loan in 4 steps (Loan · About you · Documents · Review),
 // or edit / resubmit an application. Uses the Assignment 3 APIs with the member's login.
+// Module 3: a new application is saved as a draft while the member types (answers on the server,
+// documents on this device), so they can close the page and continue later, or start over.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, FileText, MessageSquareWarning, Paperclip, Send, Trash2, UploadCloud } from 'lucide-react';
@@ -10,6 +12,8 @@ import { useToast } from '../../lib/toast';
 import { monthlyInstalment, taka } from '../../lib/format';
 import { Badge, Button, Card, CountUp, ErrorBox, Field, Input, Modal, Skeleton, Textarea, Tilt, cx } from '../../components/ui';
 import { EligibilityList } from './MyLoans';
+import { draftFiles, useServerDraft } from '../../lib/drafts';
+import { DraftBanner, SaveIndicator } from '../../components/DraftBanner';
 
 const STEPS = ['Loan', 'About you', 'Documents', 'Review'];
 const PURPOSES = ['Stock for my shop', 'A sewing machine', 'Livestock (cow, goats, poultry)', 'Seeds and fertiliser', 'Rickshaw or van', 'Repairing my workplace'];
@@ -46,7 +50,13 @@ export default function LoanApply() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const filled = useRef(false);
-  const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
+  const touched = useRef(false); // nothing is saved until the member changes something
+  const set = (k) => (v) => { touched.current = true; setForm((f) => ({ ...f, [k]: v })); };
+  // Save and resume (new applications only)
+  const drafts = useServerDraft('loan_application', { enabled: !editing && Boolean(code) });
+  const [resume, setResume] = useState(null); // a saved draft waiting for "Continue" or "Start over"
+  const [tracking, setTracking] = useState(false); // autosave is on
+  const fileKey = 'loan:' + code;
 
   const list = (products.data || []);
   const product = list.find((p) => p.code === form.productCode);
@@ -56,6 +66,7 @@ export default function LoanApply() {
   useEffect(() => {
     if (filled.current || !list.length || !code) return;
     if (editing && !existing.data) return;
+    if (!editing && !drafts.loaded) return;
     filled.current = true;
     if (editing) {
       const a = existing.data;
@@ -64,21 +75,46 @@ export default function LoanApply() {
     }
     const first = list[0];
     setForm((f) => ({ ...f, productCode: first.code, tenureMonths: first.tenures.includes(12) ? 12 : first.tenures[0], amount: Math.max(first.minAmount, Math.min(20000, first.maxAmount)) }));
+    if (drafts.draft && drafts.draft.data && drafts.draft.data.form) setResume(drafts.draft);
+    else setTracking(true);
     api('/members/' + code + '/eligibility/check', { method: 'POST', body: { productCode: first.code, amount: first.minAmount, tenureMonths: first.tenures[0] } })
       .then((r) => setForm((f) => (f.monthlyIncome ? f : { ...f, monthlyIncome: r.data.request.monthlyIncome ? String(r.data.request.monthlyIncome) : '' })))
       .catch(() => {});
-  }, [list, code, editing, existing.data]);
+  }, [list, code, editing, existing.data, drafts.loaded, drafts.draft]);
+
+  // Autosave: answers to the server (debounced), documents to this device.
+  useEffect(() => {
+    if (tracking && touched.current) drafts.save(step, { form });
+  }, [tracking, step, form]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tracking && touched.current) draftFiles.put(fileKey, { docs: files }); }, [tracking, files, fileKey]);
+
+  const resumeDraft = async () => {
+    const d = resume;
+    const saved = await draftFiles.get(fileKey);
+    setForm((f) => ({ ...f, ...d.data.form }));
+    setStep(Math.max(0, Math.min(3, d.step || 0)));
+    if (saved && saved.docs) setFiles(saved.docs.filter(Boolean));
+    touched.current = true;
+    setResume(null);
+    setTracking(true);
+    toast('Welcome back. Your answers are restored' + (saved && saved.docs && saved.docs.length ? ' with ' + saved.docs.length + ' document' + (saved.docs.length > 1 ? 's' : '') : '') + '.');
+  };
+  const startOver = async () => {
+    await Promise.all([drafts.clear(), draftFiles.clear(fileKey)]);
+    setResume(null);
+    setTracking(true);
+  };
 
   const maxAmount = product ? Math.max(product.minAmount, Math.min(product.maxAmount, limit || product.maxAmount)) : 0;
   const instalment = product ? monthlyInstalment(Number(form.amount), Number(form.tenureMonths), product.annualRate) : 0;
   const income = Number(form.monthlyIncome) || 0;
   const share = income ? instalment / income : 0;
 
-  const pickProduct = (p) => setForm((f) => ({
+  const pickProduct = (p) => { touched.current = true; setForm((f) => ({
     ...f, productCode: p.code,
     tenureMonths: p.tenures.includes(f.tenureMonths) ? f.tenureMonths : p.tenures[Math.floor(p.tenures.length / 2)],
     amount: Math.min(Math.max(p.minAmount, f.amount), Math.max(p.minAmount, Math.min(p.maxAmount, limit || p.maxAmount)))
-  }));
+  })); };
 
   const stepErrors = useMemo(() => {
     const e = {};
@@ -113,6 +149,7 @@ export default function LoanApply() {
 
   const addFiles = (incoming) => {
     setFileError('');
+    touched.current = true;
     const next = [...files];
     for (const f of incoming) {
       if (!OK_TYPES.includes(f.type)) { setFileError(f.name + ': only JPG, PNG or PDF'); continue; }
@@ -126,6 +163,7 @@ export default function LoanApply() {
   const go = (n) => {
     if (n > step && !stepOk(step)) { setShowErrors(true); return; }
     setShowErrors(false);
+    touched.current = true;
     setStep(n);
   };
 
@@ -138,6 +176,7 @@ export default function LoanApply() {
         ? await api('/loan-applications/' + appCode, { method: 'PUT', body })
         : await api('/loan-applications', { method: 'POST', body: { memberCode: code, ...body } });
       const savedCode = r.data.appCode;
+      if (!editing) { setTracking(false); drafts.clear(); draftFiles.clear(fileKey); }
       let uploaded = 0;
       for (const f of files) {
         const fd = new FormData();
@@ -152,7 +191,7 @@ export default function LoanApply() {
     } finally { setBusy(false); }
   };
 
-  if (!code || products.loading || ladder.loading || (editing && existing.loading)) return <Skeleton rows={5} />;
+  if (!code || products.loading || ladder.loading || (editing && existing.loading) || (!editing && !drafts.loaded)) return <Skeleton rows={5} />;
   if (products.error || ladder.error || existing.error) return <ErrorBox error={products.error || ladder.error || existing.error} onRetry={() => { products.reload(); ladder.reload(); existing.reload(); }} />;
   const ex = existing.data;
   if (editing && ex && !['Submitted', 'Changes Requested'].includes(ex.status)) {
@@ -166,7 +205,10 @@ export default function LoanApply() {
     <div>
       <Link to={editing ? '/me/loans/' + appCode : '/me/loans'} className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-ink-soft hover:text-ink"><ArrowLeft className="size-4" /> {editing ? appCode : 'My loans'}</Link>
       <div className="mb-6">
-        <div className="text-sm font-bold uppercase tracking-[0.16em] text-violet-deep">Step {step + 1} of 4</div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm font-bold uppercase tracking-[0.16em] text-violet-deep">Step {step + 1} of 4</div>
+          {!editing && tracking && <SaveIndicator state={drafts.status.state} at={drafts.status.at} />}
+        </div>
         <h1 className="font-display text-4xl font-extrabold tracking-tight text-ink sm:text-5xl">{editing ? (resubmit ? 'Update and resubmit' : 'Edit ' + appCode) : 'New loan'} <span className="font-bn text-xl font-medium text-brand-deep/80">· নতুন ঋণ</span></h1>
         <div className="mt-4 h-2 overflow-hidden rounded-full bg-sunk"><div className="h-full rounded-full bg-brand-gradient transition-all duration-700 ease-out" style={{ width: ((step + 1) / 4) * 100 + '%' }} /></div>
         <ol className="mt-4 flex flex-wrap gap-2">
@@ -180,6 +222,11 @@ export default function LoanApply() {
           ))}
         </ol>
       </div>
+
+      {resume && (
+        <DraftBanner savedAt={resume.savedAt} step={resume.step} steps={STEPS} onResume={resumeDraft} onRestart={startOver}
+          note="Continue where you stopped, or start again. Documents are kept on this device only." />
+      )}
 
       {lastNote && (
         <div className="mb-6 flex gap-3 rounded-2xl border border-orange/30 bg-orange-soft px-5 py-4 text-ink">
@@ -270,7 +317,7 @@ export default function LoanApply() {
                     <FileText className="size-5 text-violet" />
                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{f.name}</span>
                     <span className="text-xs text-ink-soft">{Math.round(f.size / 1024)} KB</span>
-                    <button type="button" aria-label={'Remove ' + f.name} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="rounded-full p-1.5 text-ink-soft hover:bg-bad-soft hover:text-bad"><Trash2 className="size-4" /></button>
+                    <button type="button" aria-label={'Remove ' + f.name} onClick={() => { touched.current = true; setFiles(files.filter((_, j) => j !== i)); }} className="rounded-full p-1.5 text-ink-soft hover:bg-bad-soft hover:text-bad"><Trash2 className="size-4" /></button>
                   </li>
                 ))}
               </ul>

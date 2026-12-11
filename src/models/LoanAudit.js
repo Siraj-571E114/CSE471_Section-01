@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const ACTIONS = [
   'submitted', 'edited', 'resubmitted', 'withdrawn', 'document_added',
-  'review_started', 'approved', 'rejected', 'changes_requested', 'disbursed'
+  'review_started', 'approved', 'rejected', 'changes_requested', 'disbursed', 'closed'
 ];
 
 // Feature: manager loan review (Module 2, Member-3). Every decision on a loan application is written here.

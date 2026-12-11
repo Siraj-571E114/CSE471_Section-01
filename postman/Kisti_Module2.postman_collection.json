@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Kisti – Module 2 (all four features)",
-    "description": "Start the server with npm run seed then npm run dev. Run folder 0 first; it saves the tokens. Then run each folder from top to bottom. Base URL http://127.0.0.1:1237.",
+    "description": "Start the server with npm run seed then npm run dev. Run folder 0 first; it saves the tokens. Then run each folder from top to bottom. Folder 4b shows the free Telegram channel (set TELEGRAM_BOT_TOKEN). Base URL http://127.0.0.1:1237.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -1518,6 +1518,205 @@
                 {
                   "key": "token",
                   "value": "{{tokenRokeya}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 2xx', () => pm.expect(pm.response.code).to.be.within(200, 299));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4b · Telegram instead of SMS (free)",
+      "item": [
+        {
+          "name": "Is the Telegram bot set up? (public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram/info",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram",
+                "info"
+              ]
+            },
+            "description": "configured, botUsername and the t.me link. Applicants open the bot and share their phone number to get messages.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 2xx', () => pm.expect(pm.response.code).to.be.within(200, 299));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Member: am I connected?",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram",
+                "me"
+              ]
+            },
+            "description": "connected, telegramName, linkedAt.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenMember}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 2xx', () => pm.expect(pm.response.code).to.be.within(200, 299));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Member: get a one-time Connect link",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram/me/link",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram",
+                "me",
+                "link"
+              ]
+            },
+            "description": "Returns https://t.me/<bot>?start=<code> (valid 30 minutes). Open it and press Start in Telegram; Kisti messages for this phone then go to that chat. 503 if TELEGRAM_BOT_TOKEN is not set.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenMember}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, or 503 when no bot token is set', () => pm.expect([200, 503].includes(pm.response.code) ? 1 : 0).to.be.within(1, 1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin: who has connected Telegram",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram/links",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram",
+                "links"
+              ]
+            },
+            "description": "Phone numbers linked to a Telegram chat.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAdmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 2xx', () => pm.expect(pm.response.code).to.be.within(200, 299));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Member: disconnect Telegram",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram",
+                "me"
+              ]
+            },
+            "description": "Stops Telegram messages for this phone.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenMember}}",
                   "type": "string"
                 }
               ]

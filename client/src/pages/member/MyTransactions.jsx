@@ -56,7 +56,7 @@ export default function MyTransactions() {
                       {e.type === 'reversal' && <span> · cancels {e.reversalOf}: <em>{e.reason}</em></span>}
                     </div>
                   </div>
-                  <div className={cx('font-display text-xl font-bold tabular', e.type === 'reversal' ? 'text-bad' : 'text-ink', reversed && 'line-through opacity-60')}>{e.type === 'reversal' ? '−' : ''}{taka(e.amount)}</div>
+                  <div className={cx('font-display text-xl font-bold tabular', e.type === 'reversal' ? 'text-bad' : 'text-ink', reversed && 'line-through opacity-60')}>{e.type === 'reversal' || e.type === 'savings_withdrawal' ? '−' : ''}{taka(e.amount)}</div>
                   {!e.disputed && e.type !== 'reversal' && !reversed && (
                     <Button size="sm" variant="ghost" icon={Flag} onClick={() => { setFlagging(e); setFlagError(null); }}>Flag</Button>
                   )}

@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 
+const aiCheck = require('./aiCheck');
 const STATUSES = ['Submitted', 'Under Review', 'Changes Requested', 'Approved', 'Rejected', 'Disbursed', 'Closed'];
 
 const documentSchema = new mongoose.Schema(
@@ -8,7 +9,9 @@ const documentSchema = new mongoose.Schema(
     fileName: String,
     mimeType: String,
     size: Number,
-    uploadedAt: { type: Date, default: Date.now }
+    uploadedAt: { type: Date, default: Date.now },
+    aiCheck: aiCheck, // Module 3 (Member-1)
+    replacedBy: String // fileName of the clearer copy that replaced a flagged one
   },
   { _id: false }
 );
@@ -57,7 +60,9 @@ const loanApplicationSchema = new mongoose.Schema(
       by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       byName: String,
       at: Date
-    }
+    },
+    // Module 3 (triage): the AI brief a manager asked for
+    aiBrief: { _id: false, text: String, source: String, at: Date }
   },
   { timestamps: true }
 );

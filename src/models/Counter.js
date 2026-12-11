@@ -17,7 +17,13 @@ const FORMATS = {
   complaint: (n) => 'C-' + String(100 + n).padStart(4, '0'),
   samity: (n) => 'S-' + String(n).padStart(2, '0'),
   savingsAccount: (n) => 'SA-' + (1000 + n),
-  loan: (n) => 'L-' + (1000 + n)
+  loan: (n) => 'L-' + (1000 + n),
+  // Module 3
+  withdrawal: (n) => 'WR-' + String(n).padStart(4, '0'),
+  payment: (n) => 'PAY-' + String(n).padStart(5, '0'),
+  clearance: (n) => 'KC-' + new Date().getFullYear() + '-' + String(n).padStart(4, '0'),
+  faq: (n) => 'F-' + String(n).padStart(3, '0'),
+  kistiRecord: (n) => 'KR-' + new Date().getFullYear() + '-' + String(n).padStart(4, '0')
 };
 
 async function nextCode(name) {

@@ -1,11 +1,59 @@
 // Feature 1 (Member-1): membership application in four steps, with a live NID card preview.
-import { useEffect, useMemo, useState } from 'react';
+// Module 3 (Member-1): NID OCR auto-fill. A photo of the NID fills name, NID number and date of birth
+// (Google Cloud Vision); unsure fields are highlighted and the applicant confirms every detail before sending.
+// Module 3 (save and resume): answers are saved on this device as the applicant types (photos in
+// IndexedDB), and "Save and continue later" gives a 6-letter code to continue on any device.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Camera, CheckCircle2, Loader2, Send, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Camera, CheckCircle2, KeyRound, Loader2, Save, ScanLine, Send, ShieldCheck, XCircle } from 'lucide-react';
 import { api } from '../../lib/api';
 import { groupNid, initials } from '../../lib/format';
-import { Button, Card, ErrorBox, Field, Input, Select, cx } from '../../components/ui';
+import { useToast } from '../../lib/toast';
+import { draftFiles, localDraft } from '../../lib/drafts';
+import { Button, Card, ErrorBox, Field, Input, Modal, Select, cx } from '../../components/ui';
 import CameraCapture from '../../components/CameraCapture';
+import { DraftBanner, SaveIndicator } from '../../components/DraftBanner';
+import { TelegramHint } from '../../components/TelegramConnect';
+
+const DRAFT = 'membership';
+const OCR_LABEL = { fullName: 'Name', nid: 'NID number', dob: 'Date of birth' };
+
+// "Fill from my NID photo": sends the photo to /memberships/nid-ocr and shows what was read.
+const OCR_NAMES = { 'google-vision': 'Google Cloud Vision', 'ocr-space': 'OCR.space', gemini: 'Gemini', tesseract: 'Tesseract OCR' };
+
+function OcrBox({ ocr, onPick }) {
+  const input = useRef(null);
+  const reading = ocr.state === 'reading';
+  return (
+    <div className="rounded-[1.5rem] border border-dashed border-violet/50 bg-violet-soft/40 p-4 sm:col-span-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-brand to-violet text-white"><ScanLine className="size-5" /></span>
+        <div className="min-w-0 flex-1">
+          <div className="font-display font-bold text-ink">Fill from my NID photo <span className="font-bn text-sm font-medium text-ink-soft">· এনআইডি থেকে পূরণ</span></div>
+          <p className="text-sm text-ink-soft">Take or choose a photo of the front of your NID. We read your name, NID number and date of birth. You check everything.</p>
+        </div>
+        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" aria-label="NID photo to read"
+          onChange={(e) => { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) onPick(file); }} />
+        <Button type="button" variant="secondary" icon={reading ? Loader2 : Camera} disabled={reading} onClick={() => input.current && input.current.click()}>{reading ? 'Reading…' : ocr.state === 'done' ? 'Read another photo' : 'Choose NID photo'}</Button>
+      </div>
+      {ocr.state === 'done' && (
+        <div className="mt-3 rounded-2xl bg-card p-3 text-sm" role="status">
+          <div className="font-semibold text-ink">Read {ocr.found} of 3 details from your NID{OCR_NAMES[ocr.provider] ? ' (' + OCR_NAMES[ocr.provider] + ')' : ''}.</div>
+          {ocr.warning && <p className="mt-1 font-semibold text-bad">{ocr.warning}</p>}
+          <ul className="mt-1.5 flex flex-wrap gap-2">
+            {Object.keys(OCR_LABEL).map((k) => (
+              <li key={k} className={cx('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold', ocr.uncertain.includes(k) ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok')}>
+                {ocr.uncertain.includes(k) ? <AlertTriangle className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}{OCR_LABEL[k]}{ocr.uncertain.includes(k) ? ': please check' : ''}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-ink-soft">Highlighted fields were hard to read. Check <strong>every</strong> field against your card and correct anything wrong.</p>
+        </div>
+      )}
+      {ocr.state === 'failed' && <p className="mt-3 text-sm font-semibold text-warn" role="status">{ocr.message}</p>}
+    </div>
+  );
+}
 
 const STEPS = ['You', 'Address & work', 'Nominee', 'Photos & check'];
 const EMPTY = { fullName: '', phone: '', password: '', email: '', nid: '', dob: '', addressLine: '', upazila: '', district: 'Dhaka', occupation: '', monthlyIncome: '', branch: 'Mirpur', nomineeName: '', nomineeRelation: '', nomineePhone: '', nomineeNid: '' };
@@ -116,12 +164,118 @@ export default function Apply() {
   const [files, setFiles] = useState({ nidPhoto: null, selfPhoto: null });
   const [errors, setErrors] = useState({});
   const [nidCheck, setNidCheck] = useState({ state: 'idle' });
+  const [ocr, setOcr] = useState({ state: 'idle', uncertain: [], notes: {}, filled: [] });
+  const [ocrConfirmed, setOcrConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState(null);
   const [done, setDone] = useState(null);
   const selfUrl = useMemo(() => (files.selfPhoto ? URL.createObjectURL(files.selfPhoto) : null), [files.selfPhoto]);
+  const toast = useToast();
 
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  // ---------- Save and resume ----------
+  const [resume, setResume] = useState(() => localDraft.get(DRAFT)); // a draft on this device waiting for a choice
+  const [tracking, setTracking] = useState(() => !localDraft.get(DRAFT));
+  const [resumeCode, setResumeCode] = useState('');
+  const [saved, setSaved] = useState({ state: 'idle', at: null });
+  const [codeModal, setCodeModal] = useState(null); // { code } after "Save and continue later"
+  const [codeForm, setCodeForm] = useState({ open: false, code: '', phone: '', busy: false, error: null });
+  const [askPassword, setAskPassword] = useState(false);
+  const touched = useRef(false);
+  const serverTimer = useRef(null);
+
+  const set = (k) => (e) => {
+    touched.current = true;
+    setF((x) => ({ ...x, [k]: e.target.value }));
+    if (OCR_LABEL[k]) setOcr((o) => (o.uncertain.includes(k) ? { ...o, uncertain: o.uncertain.filter((u) => u !== k), corrected: [...(o.corrected || []), k] } : o));
+  };
+  const readNidPhoto = async (file) => {
+    touched.current = true;
+    setFiles((x) => ({ ...x, nidPhoto: file })); // the same photo is used on step 4
+    setOcr((o) => ({ ...o, state: 'reading' }));
+    try {
+      const form = new FormData();
+      form.append('nidPhoto', file);
+      const r = await api('/memberships/nid-ocr', { method: 'POST', form });
+      const d = r.data;
+      if (!d.ok) { setOcr({ state: 'failed', message: d.message, uncertain: [], notes: {}, filled: [] }); return; }
+      const filled = Object.keys(OCR_LABEL).filter((k) => d.fields[k]);
+      setF((x) => ({ ...x, ...Object.fromEntries(filled.map((k) => [k, d.fields[k]])) }));
+      setOcr({ state: 'done', provider: d.provider, found: d.found, uncertain: d.uncertain, notes: d.notes || {}, filled, warning: d.warning });
+      setOcrConfirmed(false);
+      setErrors((e) => { const n = { ...e }; filled.forEach((k) => delete n[k]); return n; });
+      toast(d.uncertain.length ? 'Filled from your NID. Please check the highlighted fields.' : 'Filled from your NID. Please check every field.');
+    } catch (err) {
+      setOcr({ state: 'failed', message: err.message || 'The photo could not be read. Please type your details.', uncertain: [], notes: {}, filled: [] });
+    }
+  };
+  const ocrFlag = (k) => ocr.state === 'done' && ocr.uncertain.includes(k);
+  const ocrHint = (k, normal) => (ocrFlag(k) ? ocr.notes[k] || 'Hard to read: please check' : ocr.state === 'done' && ocr.filled.includes(k) ? 'Read from your NID photo. Check it matches your card.' : normal);
+  const ocrClass = (k) => (ocrFlag(k) ? 'border-warn bg-warn-soft/40 ring-4 ring-warn/25' : '');
+  const setFile = (k) => (file) => { touched.current = true; setFiles((x) => ({ ...x, [k]: file })); };
+
+  // Autosave on this device; also to the server once the applicant has a resume code.
+  useEffect(() => {
+    if (!tracking || !touched.current) return undefined;
+    localDraft.set(DRAFT, { step, data: f, resumeCode });
+    setSaved({ state: 'saved', at: new Date().toISOString() });
+    if (!resumeCode || !phoneOk(f.phone)) return undefined;
+    clearTimeout(serverTimer.current);
+    serverTimer.current = setTimeout(() => { api('/drafts/membership', { method: 'POST', body: { phone: f.phone, step, data: f, resumeCode } }).catch(() => {}); }, 1500);
+    return () => clearTimeout(serverTimer.current);
+  }, [tracking, step, f, resumeCode]);
+  useEffect(() => { if (tracking && touched.current) draftFiles.put(DRAFT, files); }, [tracking, files]);
+
+  const restore = (data, savedStep, code) => {
+    setF({ ...EMPTY, ...data, password: '' });
+    setStep(Math.max(0, Math.min(3, savedStep || 0)));
+    if (code) setResumeCode(code);
+    setAskPassword(true);
+    touched.current = true;
+    setTracking(true);
+  };
+  const resumeLocal = async () => {
+    const photos = await draftFiles.get(DRAFT);
+    restore(resume.data, resume.step, resume.resumeCode);
+    if (photos) setFiles({ nidPhoto: photos.nidPhoto || null, selfPhoto: photos.selfPhoto || null });
+    setResume(null);
+    toast('Welcome back. Your answers are restored.');
+  };
+  const startOver = async () => {
+    if (resume && resume.resumeCode && resume.data && resume.data.phone) api('/drafts/membership/discard', { method: 'POST', body: { resumeCode: resume.resumeCode, phone: resume.data.phone } }).catch(() => {});
+    localDraft.clear(DRAFT);
+    await draftFiles.clear(DRAFT);
+    setResume(null);
+    setResumeCode('');
+    setF(EMPTY);
+    setFiles({ nidPhoto: null, selfPhoto: null });
+    setStep(0);
+    touched.current = false;
+    setTracking(true);
+  };
+  const saveForLater = async () => {
+    if (!phoneOk(f.phone)) { setErrors({ phone: 'Enter your mobile number first: you need it with the code to continue later' }); setStep(0); return; }
+    try {
+      const r = await api('/drafts/membership', { method: 'POST', body: { phone: f.phone, step, data: f, resumeCode: resumeCode || undefined } });
+      setResumeCode(r.data.resumeCode);
+      localDraft.set(DRAFT, { step, data: f, resumeCode: r.data.resumeCode });
+      setCodeModal({ code: r.data.resumeCode, expiresAt: r.data.expiresAt });
+    } catch (err) { toast(err.message, 'bad'); }
+  };
+  const resumeWithCode = async (e) => {
+    e.preventDefault();
+    setCodeForm((c) => ({ ...c, busy: true, error: null }));
+    try {
+      const r = await api('/drafts/membership/resume', { method: 'POST', body: { resumeCode: codeForm.code.trim(), phone: codeForm.phone } });
+      const photos = await draftFiles.get(DRAFT);
+      restore(r.data.data, r.data.step, r.data.resumeCode);
+      if (photos && localDraft.get(DRAFT) && localDraft.get(DRAFT).resumeCode === r.data.resumeCode) setFiles({ nidPhoto: photos.nidPhoto || null, selfPhoto: photos.selfPhoto || null });
+      setResume(null);
+      setCodeForm({ open: false, code: '', phone: '', busy: false, error: null });
+      toast(r.message);
+    } catch (err) {
+      setCodeForm((c) => ({ ...c, busy: false, error: err }));
+    }
+  };
 
   // Live duplicate-NID check, 500 ms after the applicant stops typing.
   useEffect(() => {
@@ -144,9 +298,13 @@ export default function Apply() {
   };
 
   const submit = async () => {
-    const e = validate(3, f, files, nidCheck);
-    setErrors(e);
-    if (Object.keys(e).length) return;
+    // Check every step (a restored draft may skip some, and passwords are never saved).
+    for (let i = 0; i < 4; i++) {
+      const e = validate(i, f, files, nidCheck);
+      if (Object.keys(e).length) { setErrors(e); setStep(i); return; }
+    }
+    if (ocr.state === 'done' && !ocrConfirmed) { setErrors({ ocrConfirm: 'Tick the box to confirm you checked every detail read from your NID' }); setStep(3); return; }
+    setErrors({});
     setBusy(true);
     setServerError(null);
     try {
@@ -155,6 +313,10 @@ export default function Apply() {
       form.append('nidPhoto', files.nidPhoto);
       form.append('selfPhoto', files.selfPhoto);
       const r = await api('/memberships', { method: 'POST', form });
+      setTracking(false);
+      localDraft.clear(DRAFT);
+      draftFiles.clear(DRAFT);
+      if (resumeCode) api('/drafts/membership/discard', { method: 'POST', body: { resumeCode, phone: f.phone } }).catch(() => {});
       setDone(r.data);
     } catch (err) {
       setServerError(err);
@@ -175,6 +337,7 @@ export default function Apply() {
         <p className="mt-2 text-ink-soft">Your branch manager in {done.branch} will review it. Keep this number:</p>
         <div className="mx-auto mt-5 w-fit rounded-2xl border-2 border-dashed border-brand/60 px-8 py-4 font-display text-4xl font-extrabold tracking-wider text-ink">{done.appNo}</div>
         <p className="mt-5 text-sm text-ink-soft">Once approved, you log in with your phone number and the password you chose.</p>
+        <TelegramHint phone={f.phone} className="mt-5" />
         <Link to={'/apply/status?appNo=' + done.appNo} className="mt-6 inline-flex h-11 items-center rounded-xl bg-ink px-5 font-semibold text-paper">Check status</Link>
       </Card>
     );
@@ -183,7 +346,21 @@ export default function Apply() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Become a member <span className="font-bn text-lg font-medium text-ink-soft">· সদস্যপদের আবেদন</span></h1>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h1 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Become a member <span className="font-bn text-lg font-medium text-ink-soft">· সদস্যপদের আবেদন</span></h1>
+          <div className="flex items-center gap-3">
+            {tracking && <SaveIndicator state={saved.state} at={saved.at} local />}
+            {!resumeCode && <button type="button" onClick={() => setCodeForm((c) => ({ ...c, open: !c.open }))} className="inline-flex items-center gap-1.5 text-sm font-semibold text-violet-deep hover:underline"><KeyRound className="size-4" /> I have a resume code</button>}
+          </div>
+        </div>
+        {codeForm.open && (
+          <form onSubmit={resumeWithCode} className="animate-pop mt-4 grid gap-3 rounded-[1.5rem] border border-line bg-card p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <Field label="Resume code" id="resumeCode" hint="6 letters, e.g. K7Q2M9"><Input id="resumeCode" value={codeForm.code} maxLength={6} className="font-mono uppercase tracking-widest" onChange={(e) => setCodeForm((c) => ({ ...c, code: e.target.value.toUpperCase() }))} /></Field>
+            <Field label="Mobile number" id="resumePhone"><Input id="resumePhone" type="tel" value={codeForm.phone} placeholder="01712345678" onChange={(e) => setCodeForm((c) => ({ ...c, phone: e.target.value }))} /></Field>
+            <Button type="submit" loading={codeForm.busy} disabled={codeForm.code.length < 6 || !phoneOk(codeForm.phone)}>Continue</Button>
+            {codeForm.error && <div className="sm:col-span-3"><ErrorBox error={codeForm.error} /></div>}
+          </form>
+        )}
         <ol className="mt-5 grid grid-cols-4 gap-2" aria-label="Steps">
           {STEPS.map((s, i) => (
             <li key={s} aria-current={i === step ? 'step' : undefined} className="flex flex-col gap-2">
@@ -193,14 +370,23 @@ export default function Apply() {
           ))}
         </ol>
       </div>
+      {resume && <DraftBanner savedAt={resume.savedAt} step={resume.step} steps={STEPS} onResume={resumeLocal} onRestart={startOver} note="Continue where you stopped, or start again with an empty form. Your photos were kept on this device." />}
+      {askPassword && (
+        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-sky/30 bg-sky-soft px-5 py-4 text-sm text-ink">
+          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-sky" />
+          <div className="flex-1">For your safety, passwords are never saved. Please type your password again on step 1 before sending.</div>
+          <button type="button" onClick={() => setAskPassword(false)} className="font-semibold text-ink-soft hover:text-ink">OK</button>
+        </div>
+      )}
       <div className="grid gap-8 lg:grid-cols-[1.25fr_1fr]">
         <Card className="p-6 sm:p-8">
           <form onSubmit={(e) => { e.preventDefault(); step < 3 ? next() : submit(); }} noValidate className="grid gap-5 sm:grid-cols-2">
             {step === 0 && (
               <>
-                <Field className="sm:col-span-2" label="Full name" bn="পূর্ণ নাম" id="fullName" error={errors.fullName}><Input id="fullName" value={f.fullName} onChange={set('fullName')} invalid={errors.fullName} autoComplete="name" /></Field>
-                <Field label="NID number" bn="জাতীয় পরিচয়পত্র" id="nid" error={errors.nid || (nidCheck.state === 'taken' ? nidCheck.reason : null)} hint="10, 13 or 17 digits"><Input id="nid" inputMode="numeric" value={f.nid} onChange={set('nid')} invalid={errors.nid || nidCheck.state === 'taken'} /></Field>
-                <Field label="Date of birth" id="dob" error={errors.dob}><Input id="dob" type="date" value={f.dob} onChange={set('dob')} invalid={errors.dob} /></Field>
+                <OcrBox ocr={ocr} onPick={readNidPhoto} />
+                <Field className="sm:col-span-2" label="Full name" bn="পূর্ণ নাম" id="fullName" error={errors.fullName} hint={ocrHint('fullName')}><Input id="fullName" value={f.fullName} onChange={set('fullName')} invalid={errors.fullName} autoComplete="name" className={ocrClass('fullName')} /></Field>
+                <Field label="NID number" bn="জাতীয় পরিচয়পত্র" id="nid" error={errors.nid || (nidCheck.state === 'taken' ? nidCheck.reason : null)} hint={ocrHint('nid', '10, 13 or 17 digits')}><Input id="nid" inputMode="numeric" value={f.nid} onChange={set('nid')} invalid={errors.nid || nidCheck.state === 'taken'} className={ocrClass('nid')} /></Field>
+                <Field label="Date of birth" id="dob" error={errors.dob} hint={ocrHint('dob')}><Input id="dob" type="date" value={f.dob} onChange={set('dob')} invalid={errors.dob} className={ocrClass('dob')} /></Field>
                 <Field label="Mobile number" id="phone" error={errors.phone} hint="You log in with this"><Input id="phone" type="tel" inputMode="tel" placeholder="01712345678" value={f.phone} onChange={set('phone')} invalid={errors.phone} /></Field>
                 <Field label="Choose a password" id="password" error={errors.password}><Input id="password" type="password" autoComplete="new-password" value={f.password} onChange={set('password')} invalid={errors.password} /></Field>
                 <Field className="sm:col-span-2" label="Gmail (optional)" id="email" error={errors.email} hint="Add it to also log in with Google once you are approved"><Input id="email" type="email" autoComplete="email" placeholder="name@gmail.com" value={f.email} onChange={set('email')} invalid={errors.email} /></Field>
@@ -227,23 +413,47 @@ export default function Apply() {
             )}
             {step === 3 && (
               <>
-                <div className="sm:col-span-2"><PhotoPicker id="nidPhoto" label="Photo of your NID (front)" hint="All four corners visible, no glare" file={files.nidPhoto} error={errors.nidPhoto} onChange={(file) => setFiles((x) => ({ ...x, nidPhoto: file }))} /></div>
-                <div className="sm:col-span-2"><PhotoPicker selfie id="selfPhoto" label="Photo of you" hint="Face clearly visible. Upload a photo or take a selfie." file={files.selfPhoto} error={errors.selfPhoto} onChange={(file) => setFiles((x) => ({ ...x, selfPhoto: file }))} /></div>
+                <div className="sm:col-span-2"><PhotoPicker id="nidPhoto" label="Photo of your NID (front)" hint="All four corners visible, no glare" file={files.nidPhoto} error={errors.nidPhoto} onChange={setFile('nidPhoto')} /></div>
+                <div className="sm:col-span-2"><PhotoPicker selfie id="selfPhoto" label="Photo of you" hint="Face clearly visible. Upload a photo or take a selfie." file={files.selfPhoto} error={errors.selfPhoto} onChange={setFile('selfPhoto')} /></div>
                 <p className="text-sm text-ink-soft sm:col-span-2">Check the card on the right. If anything is wrong, go back and fix it before sending.</p>
+                {ocr.state === 'done' && (
+                  <div className="sm:col-span-2">
+                    <label className={cx('flex items-start gap-3 rounded-2xl border p-3 text-sm', errors.ocrConfirm ? 'border-bad bg-bad-soft/40' : 'border-line bg-sunk/60')}>
+                      <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-violet)]" checked={ocrConfirmed} onChange={(e) => { setOcrConfirmed(e.target.checked); setErrors((x) => { const n = { ...x }; delete n.ocrConfirm; return n; }); }} />
+                      <span className="text-ink">I checked my name, NID number and date of birth against my NID card and corrected anything that was read wrongly.{ocr.uncertain.length ? <span className="font-semibold text-warn"> {ocr.uncertain.length} field{ocr.uncertain.length === 1 ? ' is' : 's are'} still highlighted.</span> : ''}</span>
+                    </label>
+                    {errors.ocrConfirm && <p className="mt-1 text-sm font-medium text-bad">{errors.ocrConfirm}</p>}
+                  </div>
+                )}
               </>
             )}
             {serverError && <div className="sm:col-span-2"><ErrorBox error={serverError} /></div>}
-            <div className="flex justify-between gap-3 sm:col-span-2">
-              <Button variant="secondary" icon={ArrowLeft} onClick={() => setStep((s) => s - 1)} disabled={step === 0}>Back</Button>
-              {step < 3 ? <Button type="submit" variant="dark">Continue <ArrowRight className="size-4" /></Button> : <Button type="submit" icon={Send} loading={busy}>Send application</Button>}
+            <div className="flex flex-wrap justify-between gap-3 sm:col-span-2">
+              <Button variant="secondary" icon={ArrowLeft} onClick={() => { touched.current = true; setStep((s) => s - 1); }} disabled={step === 0}>Back</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" icon={Save} onClick={saveForLater}>Save and continue later</Button>
+                {step < 3 ? <Button type="submit" variant="dark">Continue <ArrowRight className="size-4" /></Button> : <Button type="submit" icon={Send} loading={busy}>Send application</Button>}
+              </div>
             </div>
           </form>
         </Card>
         <div className="lg:sticky lg:top-28 lg:self-start">
           <NidCard f={f} selfUrl={selfUrl} nidCheck={nidCheck} />
           <p className="mt-3 text-sm text-ink-soft">One membership per NID. Duplicate NIDs are blocked automatically.</p>
+          <p className="mt-2 text-sm text-ink-soft">You can stop at any time: your answers are saved on this device as you type.</p>
         </div>
       </div>
+
+      <Modal open={Boolean(codeModal)} onClose={() => setCodeModal(null)} title="Saved. Continue any time"
+        footer={<Button onClick={() => setCodeModal(null)}>Got it</Button>}>
+        {codeModal && (
+          <div className="text-center">
+            <p className="text-ink-soft">Write down this code. To continue later, on this or another phone, open <strong className="text-ink">Become a member</strong>, press <strong className="text-ink">I have a resume code</strong>, and enter it with your mobile number {f.phone}.</p>
+            <div className="mx-auto mt-5 w-fit rounded-2xl border-2 border-dashed border-brand/60 px-8 py-4 font-mono text-4xl font-extrabold tracking-[0.3em] text-ink">{codeModal.code}</div>
+            <p className="mt-4 text-xs text-ink-soft">Kept for 30 days. Photos and your password are not saved with the code: on another device you add the photos again.</p>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

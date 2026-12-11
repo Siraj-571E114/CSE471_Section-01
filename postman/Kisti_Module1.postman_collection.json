@@ -1546,7 +1546,7 @@
       "description": "Existing members activate online access; branch staff request an account and head office approves it.",
       "item": [
         {
-          "name": "Login page settings (Google on/off, branches)",
+          "name": "Login page settings (branch list)",
           "request": {
             "method": "GET",
             "header": [],

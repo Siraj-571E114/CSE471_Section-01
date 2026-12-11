@@ -7,6 +7,7 @@ const LedgerEntry = require('../models/LedgerEntry');
 const { nextCode } = require('../models/Counter');
 const { broughtForward, buildPassbook, monthlyDeposits } = require('../services/passbook');
 const { HttpError, asyncHandler, ok } = require('../utils/http');
+const { notify } = require('../services/sms');
 
 const SAVINGS_TYPES = ['savings_deposit', 'savings_withdrawal', 'reversal'];
 
@@ -119,7 +120,9 @@ exports.deposit = asyncHandler(async (req, res) => {
     recordedBy: req.user.id, recordedByName: req.user.name
   });
   const updated = await Member.findByIdAndUpdate(member._id, { $inc: { savingsBalance: amount } }, { new: true });
-  ok(res, { entryNo: entry.entryNo, memberCode: member.memberCode, amount, balance: updated.savingsBalance, at: entry.createdAt }, 201,
+  // Module 3 (Member-3): every cash collection is confirmed to the member by SMS with its receipt number
+  const sms = await notify({ event: 'savings_receipt', to: member.phone, recipientName: member.name, member: member._id, memberCode: member.memberCode, branch: member.branch, ref: entry.entryNo, vars: { amount, receiptNo: entry.entryNo, balance: updated.savingsBalance }, sentBy: req.user.name });
+  ok(res, { entryNo: entry.entryNo, memberCode: member.memberCode, amount, balance: updated.savingsBalance, at: entry.createdAt, sms: sms ? { status: sms.status, to: sms.to } : null }, 201,
     'Receipt ' + entry.entryNo + ': ' + amount + ' taka saved for ' + member.name + '. New balance ' + updated.savingsBalance + ' taka.');
 });
 

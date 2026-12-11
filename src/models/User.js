@@ -9,7 +9,7 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: ['member', 'manager', 'admin'], required: true },
     branch: { type: String }, // managers and members; admins work across branches
     member: { type: mongoose.Schema.Types.ObjectId, ref: 'Member' },
-    // Optional. Used for "Continue with Google": the Google account's email must match this.
+    // Optional. Monthly statements and clearance certificates are emailed here.
     email: { type: String, lowercase: true, trim: true, unique: true, sparse: true },
     // Staff who sign up online wait for head office: pending -> active (approved) or rejected.
     status: { type: String, enum: ['active', 'pending', 'rejected'], default: 'active' },

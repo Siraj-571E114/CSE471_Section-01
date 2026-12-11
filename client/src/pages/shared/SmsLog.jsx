@@ -8,7 +8,7 @@ import { useToast } from '../../lib/toast';
 import { fmtDateTime, timeAgo } from '../../lib/format';
 import { Badge, Button, Card, CountUp, Empty, ErrorBox, Field, Input, PageHeader, Select, Skeleton, StatusBadge, Tabs, cx } from '../../components/ui';
 
-const PROVIDER = { simulated: 'Demo mode', bulksmsbd: 'BulkSMSBD', twilio: 'Twilio' };
+const PROVIDER = { simulated: 'Demo mode', telegram: 'Telegram bot', sendmysms: 'SendMySMS', alpha: 'Alpha SMS', bulksmsbd: 'BulkSMSBD', twilio: 'Twilio' };
 
 function TestSms() {
   const toast = useToast();
@@ -22,7 +22,7 @@ function TestSms() {
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Send a test SMS" id="testPhone" className="flex-1" error={err && err.message} hint="Checks that the gateway works">
+        <Field label="Send a test message" id="testPhone" className="flex-1" error={err && err.message} hint="Checks that Telegram (or the SMS gateway) works. On Telegram, the number must be connected first.">
           <Input id="testPhone" inputMode="tel" placeholder="01712345678" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </Field>
         <Button icon={Send} loading={busy} disabled={phone.replace(/\D/g, '').length < 11} onClick={send} className="mb-6">Send test</Button>
@@ -55,13 +55,13 @@ export default function SmsLog() {
 
   return (
     <div>
-      <PageHeader eyebrow="SMS notifications" title="SMS log" bn="এসএমএস" subtitle="Members are texted when a membership or loan is decided, when a loan is disbursed, and when a complaint is answered." />
+      <PageHeader eyebrow="Notifications (Telegram / SMS)" title="Message log" bn="এসএমএস" subtitle="Members get a message when a membership or loan is decided, when a loan is disbursed, and when a complaint is answered." />
       {data && (
         <div className={cx('mb-6 flex flex-wrap items-center gap-4 rounded-[1.5rem] border px-5 py-4', data.provider === 'simulated' ? 'border-violet/30 bg-violet-soft' : 'border-ok/30 bg-ok-soft')}>
           <span className={cx('grid size-11 place-items-center rounded-2xl text-white shadow-lg', data.provider === 'simulated' ? 'bg-gradient-to-br from-violet to-brand' : 'bg-gradient-to-br from-ok to-teal')}>{data.provider === 'simulated' ? <AlertTriangle className="size-5" /> : <Zap className="size-5" />}</span>
           <div className="min-w-0 flex-1 text-ink">
             <div className="font-display text-lg font-bold">Gateway: {PROVIDER[data.provider]}</div>
-            <p className="text-sm text-ink-soft">{data.provider === 'simulated' ? 'No SMS gateway keys in .env, so messages are logged as "Simulated" and shown in the member\'s Messages page. Add BulkSMSBD or Twilio keys to send real SMS.' : 'Messages are sent through ' + PROVIDER[data.provider] + '.'}</p>
+            <p className="text-sm text-ink-soft">{data.provider === 'simulated' ? 'No message channel in .env, so messages are logged as "Simulated" and shown in the member\'s Messages page. Add TELEGRAM_BOT_TOKEN (free) to send them on Telegram.' : data.provider === 'telegram' ? 'Messages go to Telegram through @' + (data.telegram.botUsername || 'your bot') + '. ' + data.telegram.connected + ' people have connected. Someone who has not connected yet shows as Failed with "Not on Telegram yet"; press Send again once they connect.' : 'Messages are sent through ' + PROVIDER[data.provider] + '.'}</p>
           </div>
           <div className="flex gap-6 text-center">
             {['delivered', 'sent', 'simulated', 'failed'].map((s) => <div key={s}><div className={cx('font-display text-2xl font-extrabold', s === 'failed' && c.failed ? 'text-bad' : 'text-ink')}><CountUp value={c[s] || 0} /></div><div className="text-xs capitalize text-ink-soft">{s}</div></div>)}

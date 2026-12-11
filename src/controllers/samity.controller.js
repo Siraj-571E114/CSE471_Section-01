@@ -6,8 +6,10 @@ const LedgerEntry = require('../models/LedgerEntry');
 const CollectionSheet = require('../models/CollectionSheet');
 const { nextCode } = require('../models/Counter');
 const { WEEKDAYS } = require('../config');
-const { dhakaToday, isIsoDate, weekdayOf, lastMeetingDate, nextMeetingDate } = require('../services/dates');
+const { dhakaToday, isIsoDate, weekdayOf, lastMeetingDate, nextMeetingDate, noonOf } = require('../services/dates');
 const { dueSummary, allocatePayment } = require('../services/collection');
+const { markPaid, refreshLoan } = require('../services/loanAccount');
+const { notify } = require('../services/sms');
 const { HttpError, asyncHandler, ok, requireString } = require('../utils/http');
 
 const activeMembers = (s) => s.members.filter((m) => !m.leftAt);
@@ -196,9 +198,30 @@ exports.recordCollections = asyncHandler(async (req, res) => {
       receipts.push({ memberCode: p.member.memberCode, entryNo: entry.entryNo, type: entry.type, amount: entry.amount });
     }
     if (p.instalment) {
-      for (const a of p.allocations) await Instalment.updateOne({ _id: a.instalment }, { $inc: { paidAmount: a.amount } });
       const entry = await LedgerEntry.create({ ...common, entryNo: await nextCode('receipt'), type: 'instalment_payment', amount: p.instalment, allocations: p.allocations, note: s.name + ' meeting ' + date });
+      // Module 3 (Member-3): mark the instalments paid (with the date, for the on-time record) and refresh the loan
+      await markPaid(p.allocations, { entryNo: entry.entryNo, at: noonOf(date), channel: 'cash' });
       receipts.push({ memberCode: p.member.memberCode, entryNo: entry.entryNo, type: entry.type, amount: entry.amount });
+    }
+  }
+  // Module 3 (Member-3): refresh each loan paid today (this may close it), then SMS a receipt to every member who paid
+  const loanIds = new Set();
+  for (const p of plan) for (const a of p.allocations) {
+    const inst = await Instalment.findById(a.instalment).select('loan').lean();
+    if (inst) loanIds.add(String(inst.loan));
+  }
+  const outstanding = {};
+  for (const id of loanIds) {
+    const r = await refreshLoan(id, { byName: req.user.name });
+    if (r && r.loan) outstanding[String(r.loan.member)] = { loanCode: r.loan.loanCode, left: r.stats ? r.stats.outstanding : 0 };
+  }
+  for (const p of plan) {
+    for (const rc of receipts.filter((r) => r.memberCode === p.member.memberCode)) {
+      const fresh = rc.type === 'savings_deposit' ? await Member.findById(p.member._id).select('savingsBalance').lean() : null;
+      const loanInfo = outstanding[String(p.member._id)] || { loanCode: '-', left: 0 };
+      await notify(rc.type === 'savings_deposit'
+        ? { event: 'savings_receipt', to: p.member.phone, recipientName: p.member.name, member: p.member._id, memberCode: p.member.memberCode, branch: s.branch, ref: rc.entryNo, vars: { amount: rc.amount, receiptNo: rc.entryNo, balance: fresh.savingsBalance }, sentBy: req.user.name }
+        : { event: 'payment_receipt', to: p.member.phone, recipientName: p.member.name, member: p.member._id, memberCode: p.member.memberCode, branch: s.branch, ref: rc.entryNo, vars: { amount: rc.amount, loanCode: loanInfo.loanCode, channel: 'cash', receiptNo: rc.entryNo, outstanding: loanInfo.left }, sentBy: req.user.name });
     }
   }
   ok(res, { sheetId: sheet._id, date, totals: sheet.totals, receipts }, 201, 'Meeting recorded and locked: ' + receipts.length + ' receipts');

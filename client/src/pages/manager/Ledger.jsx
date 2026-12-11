@@ -65,7 +65,7 @@ export default function Ledger() {
                     {e.reason && <div className="text-xs text-ink-soft">“{e.reason}”</div>}
                   </td>
                   <td className="px-4 py-3 text-ink-soft">{fmtDateTime(e.at)}<div className="text-xs">{e.recordedByName}</div></td>
-                  <td className={cx('px-4 py-3 text-right font-display text-base font-bold tabular', e.type === 'reversal' ? 'text-bad' : 'text-ink')}>{e.type === 'reversal' ? '−' : ''}{taka(e.amount)}</td>
+                  <td className={cx('px-4 py-3 text-right font-display text-base font-bold tabular', e.type === 'reversal' ? 'text-bad' : 'text-ink')}>{e.type === 'reversal' || e.type === 'savings_withdrawal' ? '−' : ''}{taka(e.amount)}</td>
                   <td className="px-4 py-3 text-right">{e.type !== 'reversal' && !e.reversedBy && <Button size="sm" variant="ghost" icon={Undo2} onClick={() => { setReversing(e); setReason(''); setActionError(null); }}>Reverse</Button>}</td>
                 </tr>
               ))}
@@ -78,7 +78,7 @@ export default function Ledger() {
         {reversing && (
           <div className="flex flex-col gap-4">
             <div className="rounded-xl bg-sunk px-4 py-3 text-sm text-ink">{ENTRY_LABEL[reversing.type]} of <strong>{taka(reversing.amount)}</strong> for {reversing.member && reversing.member.name}, {fmtDateTime(reversing.at)}</div>
-            <p className="text-sm text-ink-soft">The original stays in the ledger, crossed out. A new reversal entry cancels it{reversing.type === 'savings_deposit' ? ' and lowers the savings balance' : ' and puts the instalments back as unpaid'}.</p>
+            <p className="text-sm text-ink-soft">The original stays in the ledger, crossed out. A new reversal entry cancels it{reversing.type === 'savings_deposit' ? ' and lowers the savings balance' : reversing.type === 'savings_withdrawal' ? ' and puts the money back in the savings balance' : ' and puts the instalments back as unpaid'}.</p>
             <Field label="Reason (the member sees this)" id="revReason"><Textarea id="revReason" placeholder="e.g. Recorded for the wrong member" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
             <ErrorBox error={actionError} />
             {reversing.disputed && <p className="text-sm text-warn">This entry is disputed in <Link className="underline" to={'/complaints/' + reversing.dispute}>{reversing.dispute}</Link>. Head office will see the reversal there.</p>}

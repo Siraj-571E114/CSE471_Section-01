@@ -6,7 +6,6 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 // Logging in
 router.get('/auth/config', c.config);
 router.post('/auth/login', c.login);
-router.post('/auth/google', c.google);
 router.get('/auth/me', requireAuth, c.me);
 
 // Signing up (new members apply through /api/memberships instead)

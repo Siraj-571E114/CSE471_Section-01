@@ -7,19 +7,24 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "seed": "node src/seed.js",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.js\"",
     "client:install": "npm --prefix client install",
     "client:dev": "npm --prefix client run dev"
   },
   "author": "CSE471 Group 07",
   "license": "MIT",
   "dependencies": {
+    "@google/genai": "^3.8.0",
     "bcryptjs": "^2.4.3",
     "cloudinary": "^2.5.1",
+    "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.0",
-    "multer": "^2.0.0"
+    "multer": "^2.0.0",
+    "pdfkit": "^0.21.0",
+    "qrcode": "^1.5.4",
+    "tesseract.js": "^6.0.1"
   },
   "engines": {
     "node": ">=20"

@@ -13,6 +13,8 @@ import { AUDIT_LABEL, AUDIT_TONE, METHOD_LABEL, dhakaTodayIso, fmtDate, fmtDateT
 import { Badge, Button, Card, CountUp, ErrorBox, Field, IconTile, Input, Modal, Segmented, Skeleton, StatusBadge, Textarea, cx } from '../../components/ui';
 import LoanTracker from '../../components/LoanTracker';
 import { EligibilityList } from '../member/MyLoans';
+import { AiCheckBadge, AiCheckDetails } from '../../components/AiCheck';
+import { TriageCard } from '../../components/Triage';
 
 const CHIPS = {
   approve: ['Good savings record and repayment history', 'Business plan checked at the samity meeting', 'Income confirmed by the samity leader'],
@@ -35,6 +37,9 @@ export default function LoanReview({ back = '/manage/loans' }) {
   const { appCode } = useParams();
   const toast = useToast();
   const { data, loading, error, reload } = useApi('/loan-reviews/' + appCode);
+  const recheckDoc = async (fileName) => {
+    try { const r = await api('/loan-reviews/' + appCode + '/documents/' + encodeURIComponent(fileName) + '/ai-check', { method: 'POST' }); toast(r.message); reload(); } catch (err) { toast(err.message, 'bad'); }
+  };
   const [decision, setDecision] = useState(null);
   const [reason, setReason] = useState('');
   const [disbursing, setDisbursing] = useState(false);
@@ -80,6 +85,7 @@ export default function LoanReview({ back = '/manage/loans' }) {
       )}
 
       <Card className="mb-6 p-6"><LoanTracker status={a.status} history={a.history} /></Card>
+      {data.triage && <div className="mb-6"><TriageCard triage={data.triage} kind="loan" code={appCode} /></div>}
 
       <div className="grid items-start gap-6 lg:grid-cols-[1.15fr_1fr]">
         {/* Left: the application */}
@@ -136,10 +142,13 @@ export default function LoanReview({ back = '/manage/loans' }) {
             {!a.documents.length && <p className="text-sm text-ink-soft">The member has not added any documents.</p>}
             <div className="grid gap-3 sm:grid-cols-2">
               {a.documents.map((d) => (
-                <a key={d.fileName} href={d.url} target="_blank" rel="noreferrer" className="lift group overflow-hidden rounded-2xl border border-line bg-card">
-                  {d.mimeType && d.mimeType.startsWith('image/') ? <img src={d.url} alt={d.originalName} className="h-40 w-full bg-sunk object-cover object-top" /> : <div className="grid h-40 place-items-center bg-sunk"><FileText className="size-10 text-violet" /></div>}
-                  <div className="px-3 py-2 text-sm"><div className="truncate font-semibold text-ink">{d.originalName}</div><div className="text-xs text-ink-soft">{fmtDate(d.uploadedAt)} · {Math.round((d.size || 0) / 1024)} KB</div></div>
-                </a>
+                <div key={d.fileName} className="flex flex-col gap-2">
+                  <a href={d.url} target="_blank" rel="noreferrer" className="lift group overflow-hidden rounded-2xl border border-line bg-card">
+                    {d.mimeType && d.mimeType.startsWith('image/') ? <img src={d.url} alt={d.originalName} className="h-40 w-full bg-sunk object-cover object-top" /> : <div className="grid h-40 place-items-center bg-sunk"><FileText className="size-10 text-violet" /></div>}
+                    <div className="px-3 py-2 text-sm"><div className="truncate font-semibold text-ink">{d.originalName}</div><div className="flex items-center justify-between gap-2 text-xs text-ink-soft"><span>{fmtDate(d.uploadedAt)} · {Math.round((d.size || 0) / 1024)} KB</span>{d.aiCheck && <AiCheckBadge check={d.aiCheck} />}</div></div>
+                  </a>
+                  {d.aiCheck && d.aiCheck.status !== 'passed' && <AiCheckDetails check={d.aiCheck} forStaff onRecheck={() => recheckDoc(d.fileName)} />}
+                </div>
               ))}
             </div>
           </Card>

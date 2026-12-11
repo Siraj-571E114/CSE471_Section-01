@@ -4,7 +4,7 @@
 const crypto = require('crypto');
 const SmsLog = require('../models/SmsLog');
 const Member = require('../models/Member');
-const { providerName, deliver, notify, applyTwilioStatus, hasBulk, hasTwilio } = require('../services/sms');
+const { providerName, deliver, notify, applyTwilioStatus, hasSendMySms, hasAlpha, hasBulk, hasTwilio, hasTelegram } = require('../services/sms');
 const { normalizePhone, isValidPhone } = require('../services/validation');
 const { SMS } = require('../config');
 const { HttpError, asyncHandler, ok } = require('../utils/http');
@@ -41,7 +41,8 @@ exports.list = asyncHandler(async (req, res) => {
   ]);
   const byStatus = Object.fromEntries(SmsLog.STATUSES.map((s) => [s, 0]));
   for (const c of counts) byStatus[c._id] = c.n;
-  ok(res, { provider: providerName(), counts: byStatus, total: Object.values(byStatus).reduce((a, b) => a + b, 0), events: EVENT_LABEL, logs: logs.map(view) });
+  const telegram = hasTelegram() ? { botUsername: await require('../services/telegram').getBotUsername(), connected: await require('../models/TelegramLink').countDocuments({ active: true }) } : null;
+  ok(res, { provider: providerName(), telegram, counts: byStatus, total: Object.values(byStatus).reduce((a, b) => a + b, 0), events: EVENT_LABEL, logs: logs.map(view) });
 });
 
 // POST /api/sms/logs/:id/retry   (manager: own branch, admin: all) — only failed messages
@@ -68,6 +69,9 @@ exports.mine = asyncHandler(async (req, res) => {
 exports.config = asyncHandler(async (req, res) => {
   ok(res, {
     provider: providerName(),
+    telegram: { configured: hasTelegram(), ...(hasTelegram() ? { botUsername: await require('../services/telegram').getBotUsername(), connected: await require('../models/TelegramLink').countDocuments({ active: true }) } : {}) },
+    sendmysms: { configured: hasSendMySms() },
+    alpha: { configured: hasAlpha(), senderId: SMS.alpha.senderId || null },
     bulksmsbd: { configured: hasBulk(), senderId: SMS.bulksmsbd.senderId || null },
     twilio: { configured: hasTwilio(), from: SMS.twilio.from || null, deliveryReports: Boolean(SMS.publicApiUrl) },
     events: EVENT_LABEL
@@ -87,7 +91,7 @@ exports.test = asyncHandler(async (req, res) => {
     await new Promise((r) => setTimeout(r, 500));
   }
   const fresh = await SmsLog.findById(log._id).lean();
-  ok(res, view(fresh), 201, fresh.status === 'simulated' ? 'No SMS gateway is set up, so the test was logged as simulated. Add keys to .env to send real SMS.' : 'Test SMS ' + fresh.status);
+  ok(res, view(fresh), 201, fresh.status === 'simulated' ? 'No message channel is set up, so the test was logged as simulated. Add TELEGRAM_BOT_TOKEN (free) or SMS keys to .env.' : 'Test SMS ' + fresh.status);
 });
 
 // POST /api/sms/twilio-status   (public webhook; Twilio posts MessageSid + MessageStatus as a form)

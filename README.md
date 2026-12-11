@@ -1,6 +1,6 @@
 # Kisti – Microfinance Loan and Savings Management (CSE471 Group 07)
 
-**Module 1** and **Module 2** (website + API) and the **Assignment 3** loan APIs, in one project.
+**Modules 1, 2 and 3** (website + API) and the **Assignment 3** loan APIs, in one project.
 
 - Backend: Node.js + Express + MongoDB (Mongoose), JWT login · port **1237**
 - Website: React (Vite) + Tailwind · port **5173**
@@ -18,7 +18,19 @@
 | 1 · Savings account | Every approved member gets one savings account (SA-xxxx). The manager records deposits at the counter (each gets a receipt). The member sees the balance, a monthly chart and the full passbook with a running balance. |
 | 2 · Loan application and tracking | The member picks a product, amount, tenure and purpose, enters income and expenses, and uploads documents, with a live eligibility check. They track it through Submitted, Under Review, Changes Requested, Approved, Rejected, Disbursed and Closed. |
 | 3 · Manager loan review | One screen with the member's details, savings, past loans and eligibility. The manager approves, rejects or requests changes, **always with a reason**, then marks approved loans as disbursed (amount, date, cash / bKash / Nagad / bank). Every step goes into an audit log that can't be edited. |
-| 4 · SMS notifications | An SMS goes out when a membership is approved or rejected, a loan is approved, rejected, sent back for changes or disbursed, and when a complaint is answered or resolved. Every message is logged with its delivery status. Uses **BulkSMSBD** or **Twilio** if keys are in `.env`; otherwise messages are logged as *simulated*. |
+| 4 · SMS notifications | A message goes out (on **Telegram**, free, or by SMS) when a membership is approved or rejected, a loan is approved, rejected, sent back for changes or disbursed, and when a complaint is answered or resolved. Every message is logged with its delivery status. Uses **SendMySMS**, **Alpha SMS**, **BulkSMSBD** or **Twilio** if credentials are in `.env`; otherwise messages are logged as *simulated*. |
+
+
+| Module 3 feature | What it does |
+|---|---|
+| 1 · NID OCR auto-fill + savings withdrawal | **Fill from my NID photo** on the membership form: **Google Cloud Vision OCR** reads the name, NID number and date of birth and fills them in (free fallbacks: OCR.space, then Tesseract.js on the server, so it works without any key). Fields it is unsure about are highlighted with the reason, and the applicant must tick that they checked every detail before sending. Gemini also checks each NID photo and loan document (right type, readable, name matches). Members ask to withdraw savings: the **minimum balance (৳200) always stays** in the account, and **while a loan is active, 10% of what is still owed is locked on top of it**. The manager approves or rejects with a reason, the balance updates, and an SMS confirms it. |
+| 2 · Help assistant (Bangla/English) | A chat on every page and at **/help**. It answers from the FAQ and, when logged in, from the member's own savings and loans. If it can't answer, it points to the complaint form, and the question appears in the manager's **Help answers** page. |
+| 3 · Instalments and online payment | The schedule is made automatically when a loan is disbursed (paid, due, late, overdue, remaining balance). The manager records cash instalments, each with a receipt PDF and an instant SMS receipt. A wrong entry is fixed only by a reversal with a reason, and **the member is told by SMS**. Members pay online through the **SSLCommerz sandbox** (bKash, Nagad, card), or a built-in test checkout when no keys are set. |
+| 4 · Reminders, risk and reports | Every day: SMS reminders the day before and 1 and 7 days after a due date, and a risk score for every active loan (a logistic-regression model, `ml/`). Managers get a **daily overdue list with members 7 or more days late flagged for a visit** (the rest: call), high-risk loans first, and a branch summary (disbursed, outstanding, collections, portfolio at risk) for any period as PDF or Excel. **Kisti Record:** members download a **digitally signed** record (Ed25519) of their savings balance, savings history, loans, amount owed and on-time rate, with a **QR code**. They choose to share it for **30 days**; another NGO or bank scans the QR to see it is genuine and unchanged. Members see every check and can stop sharing early. Members with an email get an updated record every month. A loan clearance certificate (also with a QR check) is issued when a loan is closed. |
+
+**Faculty suggestions (built into all modules):**
+- **Save and resume.** Half-filled forms (membership application, loan application, savings withdrawal) are saved as you type. Coming back shows *"Continue where you left off"* or *Start over*. Guests get a 6-letter resume code to continue on another device with their phone number. Passwords and codes are never saved; photos stay only in that browser.
+- **AI-prioritised queue.** Managers get one **AI queue** with every loan application, membership application and withdrawal, sorted by a priority score (Urgent / High / Normal / Low) with the reasons and a suggestion (*Likely approve*, *Needs a closer look*, *Likely reject*, *Pay out now*). A one-click AI brief summarises any item. The manager still makes every decision.
 
 ---
 
@@ -61,6 +73,7 @@ Every sample account uses the password **`kisti1234`**. While developing, the lo
 | Member M-1006 | Parvin Sultana (has a flagged entry) | `01711000006` |
 | Member M-1005 | Nasima Akter (weekly loan, disbursed KST-A-2995) | `01711000005` |
 | Member M-1007 | Rokeya Khatun (loan KST-A-3002 waiting for review) | `01711000007` |
+| Member M-1011 | Jesmin Ara (loan L-0701, one instalment left: pay it online) | `01711000011` |
 
 **Sign-up page** (<http://localhost:5173/signup>):
 - *I'm new to Kisti* opens the membership application.
@@ -69,7 +82,9 @@ Every sample account uses the password **`kisti1234`**. While developing, the lo
 
 **Module 2 sample loans:** KST-A-3002 Submitted (Rokeya) · KST-A-3003 Under Review (Mohammadpur) · KST-A-3004 Approved, ready to disburse (Kulsum) · KST-A-3001 Changes Requested · KST-A-3005 Rejected · KST-A-2995 Disbursed · KST-A-2990 Closed. The SMS log has one failed message to retry.
 
-A walkthrough of both modules is in **[docs/DEMO.md](docs/DEMO.md)**.
+**Module 3 sample data:** withdrawals WR-0003 and WR-0004 are waiting for a decision · Jesmin's L-0701 has one instalment left · 12 FAQ entries · 3 unanswered questions for the manager · the risk scores are filled in by the seed · Parvin and Salma are 7+ days late (visit), Nasima 5 days (call) · Rahima's Kisti Record KR-2026-0001 is shared and was checked once.
+
+A walkthrough of all three modules is in **[docs/DEMO.md](docs/DEMO.md)**.
 
 **Start over:** press Ctrl + C in window 1, then run `npm run seed` and `npm run dev` again. This resets all the data.
 
@@ -80,6 +95,7 @@ A walkthrough of both modules is in **[docs/DEMO.md](docs/DEMO.md)**.
   - The two *Apply* requests need photos. Open **Body**, click **Select files** next to `nidPhoto` and `selfPhoto`, and pick any JPG or PNG.
   - *Record collections* works once per meeting. Run the seed again to repeat it.
 - **Module 2:** import `postman/Kisti_Module2.postman_collection.json`. Run folder **0 · Log in first**, then each feature folder from top to bottom. *Upload a document* needs a file: open **Body** and click **Select files**.
+- **Module 3:** import `postman/Kisti_Module3.postman_collection.json`. Run folder **0 · Log in first**, then the folders from top to bottom. It changes data (pays Jesmin's loan, approves a withdrawal), so run `npm run seed` before running it again.
 - **Assignment 3:** `postman/Kisti_Member2_APIs.postman_collection.json` still works without logging in.
 
 ## Module 1 API
@@ -88,8 +104,7 @@ Base URL `http://127.0.0.1:1237`. 🔒 means the request needs `Authorization: B
 | Feature | Method | Endpoint | Who |
 |---|---|---|---|
 | Login | POST | `/api/auth/login` `{phone, password}` | anyone |
-| | POST | `/api/auth/google` `{credential}` (Google ID token) | anyone |
-| | GET | `/api/auth/config` (is Google on, branch list) | anyone |
+| | GET | `/api/auth/config` (branch list) | anyone |
 | | GET | `/api/auth/me` | 🔒 any |
 | Sign-up | POST | `/api/auth/activate` `{memberCode, phone, nid, password, email?}` | existing member |
 | | POST | `/api/auth/staff-request` `{name, phone, email, branch, employeeId, password, note?}` | branch staff |
@@ -151,6 +166,51 @@ Responses look like `{ "success": true, "data": … }` or `{ "success": false, "
 
 Reasons must be at least 10 characters. Approval is refused (422 with `failedRules`) if the member is no longer eligible.
 
+## Module 3 API
+| Area | Method | Endpoint | Who |
+|---|---|---|---|
+| Save & resume | GET / PUT / DELETE | `/api/drafts/:kind` (`loan_application`, `withdrawal`) `{step, data}` | 🔒 member |
+| Save & resume | POST | `/api/drafts/membership` `{phone, step, data, resumeCode?}` → resume code | public |
+| Save & resume | POST | `/api/drafts/membership/resume` · `/api/drafts/membership/discard` `{phone, resumeCode}` | public |
+| AI queue | GET | `/api/triage/queue?kind=all\|loan\|membership\|withdrawal&plan=true` | 🔒 manager (own branch), admin |
+| AI queue | POST | `/api/triage/brief` `{kind, code, refresh?}` | 🔒 manager, admin |
+| 1 | POST | `/api/memberships/nid-ocr` (form-data `nidPhoto`) → `{fields, confidence, uncertain, notes}` | public |
+| 1 | POST | `/api/memberships/:appNo/ai-check` | 🔒 manager, admin |
+| 1 | POST | `/api/loan-reviews/:appCode/documents/:fileName/ai-check` | 🔒 manager, admin |
+| 1 | PUT | `/api/memberships/status/nid-photo` (form-data `nidPhoto`, `appNo`, `phone`) | applicant |
+| 1 | POST | `/api/savings/withdrawals` `{amount, reason}` | 🔒 member (or manager with `memberCode`) |
+| 1 | GET | `/api/savings/withdrawals?status=` · `/api/savings/withdrawals/:code` | 🔒 member (own), manager, admin |
+| 1 | PATCH | `/api/savings/withdrawals/:code/decision` `{decision: approve\|reject, reason}` | 🔒 manager |
+| 1 | DELETE | `/api/savings/withdrawals/:code` (while pending) | 🔒 member |
+| 2 | POST | `/api/assistant/ask` `{question, history?}` | public, or 🔒 member (uses own data) |
+| 2 | GET | `/api/assistant/suggestions` · `/api/faqs?category=` | public |
+| 2 | GET / PATCH | `/api/assistant/questions?unanswered=true` · `/api/assistant/questions/:id` | 🔒 manager, admin |
+| 2 | POST / PUT / DELETE | `/api/faqs` · `/api/faqs/:code` | 🔒 manager, admin |
+| 3 | GET | `/api/loans/mine` | 🔒 member |
+| 3 | GET | `/api/loans?status=&memberCode=` · `/api/loans/:loanCode` | 🔒 manager, admin (member: own loan) |
+| 3 | POST | `/api/loans/:loanCode/payments` `{amount}` (cash at the branch) | 🔒 manager |
+| 3 | GET | `/api/receipts/:entryNo.pdf` | 🔒 |
+| 3 | POST | `/api/payments` `{loanCode, amount}` → SSLCommerz page, or test checkout | 🔒 member |
+| 3 | GET | `/api/payments` · `/api/payments/:tranId` | 🔒 |
+| 3 | POST | `/api/payments/:tranId/test-complete` `{outcome: success\|fail\|cancel, method}` | 🔒 member (test checkout only) |
+| 3 | POST | `/api/payments/sslcommerz/success\|fail\|cancel\|ipn` (validated with SSLCommerz) | SSLCommerz |
+| 4 | POST | `/api/jobs/daily/run` (reminders + risk now) · `/api/jobs/monthly/run` `{month?}` | 🔒 manager · admin |
+| 4 | GET | `/api/jobs` · `/api/emails` | 🔒 admin |
+| 4 | GET | `/api/cron/daily` (header `Authorization: Bearer <CRON_SECRET>`) | Vercel Cron |
+| 4 | GET | `/api/risk/loans?level=` | 🔒 manager, admin |
+| 4 | GET | `/api/reports/branch-summary?from=&to=&format=pdf\|xlsx` | 🔒 manager, admin |
+| 4 | GET | `/api/statements/mine?month=&format=pdf` · POST `/api/statements/mine/email` | 🔒 member |
+| 4 | GET | `/api/statements/member/:memberCode?month=` | 🔒 manager, admin |
+| 4 | GET | `/api/loans/:loanCode/clearance.pdf` · POST `/api/loans/:loanCode/clearance/email` | 🔒 |
+| 4 | GET | `/api/verify/clearance/:ref` (the QR on the certificate opens `/verify/clearance/:ref` on the website) | public |
+| 4 | GET | `/api/kisti-record/preview` | 🔒 member |
+| 4 | POST / GET | `/api/kisti-records` (make and sign a record · list mine) | 🔒 member |
+| 4 | GET | `/api/kisti-records/:code` · `/api/kisti-records/:code.pdf` | 🔒 member (own) |
+| 4 | POST | `/api/kisti-records/:code/share` (30 days) · `/api/kisti-records/:code/stop-sharing` | 🔒 member |
+| 4 | GET | `/api/verify/record/:code?t=` (the QR opens `/verify/record/:code?t=` on the website) · `/api/verify/signing-key` | public |
+| 3 | POST | `/api/ledger/:entryNo/reverse` `{reason}` (Module 1 route; now also sends the member an SMS) | 🔒 manager |
+
+
 ## Assignment 3 API (unchanged)
 | # | Method | Endpoint |
 |---|---|---|
@@ -176,23 +236,62 @@ docs/           DEMO.md, requirements, brand files
 test/           automated tests (npm test)
 ```
 
-## Google sign-in (optional)
-"Sign in with Google" works once you give the server a Google **Client ID** (free, about 5 minutes). Without it the button says Google sign-in is not available yet, and everything else works.
-1. Open <https://console.cloud.google.com> and sign in with your Gmail. Click the project menu at the top → **New project** → name it `Kisti` → **Create**.
-2. Left menu → **APIs & Services** → **OAuth consent screen**. Choose **External**, app name `Kisti`, your Gmail as the support and developer email, then save. Under **Test users**, add the Gmail(s) you will log in with.
-3. **APIs & Services** → **Credentials** → **Create credentials** → **OAuth client ID** → type **Web application**. Under **Authorized JavaScript origins** add both `http://localhost` and `http://localhost:5173`. Click **Create** and copy the **Client ID** (it ends in `.apps.googleusercontent.com`).
-4. In the project folder, copy `.env.example` to `.env` and paste it after `GOOGLE_CLIENT_ID=`. Restart the backend (Ctrl + C, then `npm run dev`).
-5. Google only logs you in if your Gmail is saved on a Kisti account. Easiest way to try it: sign up as **branch staff** with your Gmail, approve it as the admin, then use **Sign in with Google**. (Or activate M-1010 and type your Gmail in the optional field.)
-
 ## Cloudinary (optional)
-Without it, photos are saved in the `uploads` folder and everything still works. To use Cloudinary, copy `.env.example` to `.env`, fill in the three `CLOUDINARY_` values from your Cloudinary dashboard, and restart with `npm run dev`.
+Without it, photos are saved in the `uploads` folder and everything still works. To use Cloudinary, put your **cloud name** in `CLOUDINARY_CLOUD_NAME` and then either:
+- the API key and secret (`CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, or the one line `CLOUDINARY_URL=cloudinary://key:secret@cloud`), or
+- **no secret:** in Cloudinary go to **Settings → Upload → Add upload preset**, name it `kisti_unsigned`, set **Signing mode: Unsigned**, save, and add `CLOUDINARY_UPLOAD_PRESET=kisti_unsigned`.
+
+Restart with `npm run dev`. Photos go to the `kisti/` folder in your Media Library. If Cloudinary refuses an upload, the photo is kept in `uploads` so the application still goes through.
+
+## Telegram instead of SMS (free, recommended)
+SMS gateways need a paid plan, so Kisti can send every notification (membership and loan decisions, disbursement, receipts, withdrawals, reminders, complaint replies) to **Telegram** instead.
+
+**1. Make the bot (2 minutes, once):**
+1. Install Telegram on your phone or open <https://web.telegram.org>, and log in.
+2. Search for **@BotFather** (blue tick) and press **Start**.
+3. Send `/newbot`. Give a name (e.g. `Kisti`) and a username ending in `bot` (e.g. `kisti_group07_bot`).
+4. BotFather replies with a **token** like `7012345678:AAH...`. Keep it secret.
+5. Optional: send `/setuserpic` and choose the bot, then send the Kisti logo from `docs/brand/`.
+
+**2. Put it in `.env`** (project folder; copy `.env.example` to `.env` if you have none):
+```
+TELEGRAM_BOT_TOKEN=7012345678:AAH...
+TELEGRAM_BOT_USERNAME=kisti_group07_bot
+SMS_PROVIDER=telegram
+```
+Restart with `npm run dev`. You should see **Telegram bot @kisti_group07_bot is listening**.
+
+**3. Connect a member:** log in as the member → **More** → **Messages** → **Connect Telegram** → Telegram opens → press **Start**. Kisti shows *Connected*. Applicants without a login open the bot, press **Start** and then **Share my phone number** (the success page after applying shows the link).
+
+Messages to someone who has not connected yet are logged as **Failed: Not on Telegram yet**; press **Send again** in the message log once they connect. Sending `/stop` to the bot (or **Disconnect** in Kisti) stops messages. Only one server can read the bot at a time; for hosting, set `TELEGRAM_WEBHOOK_SECRET` and `PUBLIC_API_URL`, then call `POST /api/telegram/webhook/setup` as the admin.
+
+| Method | Endpoint | Who |
+|---|---|---|
+| GET | `/api/telegram/info` (bot name and t.me link) | public |
+| GET / DELETE | `/api/telegram/me` (status · disconnect) | 🔒 any logged-in user |
+| POST | `/api/telegram/me/link` → one-time `https://t.me/<bot>?start=<code>` (30 min) | 🔒 any logged-in user |
+| GET | `/api/telegram/links` | 🔒 admin |
+| POST | `/api/telegram/webhook` (header `X-Telegram-Bot-Api-Secret-Token`) · `/api/telegram/webhook/setup` | Telegram · 🔒 admin |
 
 ## SMS (optional)
-Without keys, every SMS is still written, logged and shown (as *simulated*) in the SMS log and on the member's **Messages** page. To send real SMS, copy `.env.example` to `.env` and fill in **one** of:
+Without credentials, every SMS is still written, logged and shown (as *simulated*) in the SMS log and on the member's **Messages** page. To send real SMS, copy `.env.example` to `.env` and fill in **one** of:
+- **SendMySMS** (Bangladesh): `SENDMYSMS_USER` and `SENDMYSMS_API_KEY` from the account panel. The public site advertises 3 free SMS credits for new accounts, then pay-as-you-go pricing. The provider's API example uses a GET request; credentials are sent server-to-server from Kisti.
+- **Alpha SMS** (Bangladesh): `ALPHA_SMS_API_KEY` from the Alpha SMS portal. `ALPHA_SMS_SENDER_ID` is optional and must be approved by Alpha. The integration uses `https://api.sms.net.bd/sendsms`; check Alpha's current account, sender-ID and pricing requirements before sending.
 - **BulkSMSBD** (Bangladesh): `BULKSMSBD_API_KEY` and `BULKSMSBD_SENDER_ID` from your bulksmsbd.net dashboard.
 - **Twilio** (trial works): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM`. For delivery reports, set `PUBLIC_API_URL` to a public address of this server.
 
-Restart with `npm run dev`. Log in as the admin → **SMS** → **Send a test SMS** to check it.
+Set `SMS_PROVIDER=sendmysms` (or `alpha`, `bulksmsbd`, or `twilio`) to select a provider explicitly. Restart with `npm run dev`. Log in as the admin → **SMS** → **Send a test SMS** to check it. SendMySMS API success is recorded as accepted by the gateway; final carrier delivery status is not currently polled by Kisti. Alpha's API also reports when a request is accepted; later delivery status is not currently polled by Kisti.
+
+## Module 3 keys (all optional)
+Everything works without keys. Add them to `.env` and restart with `npm run dev`:
+- **Google Cloud Vision** (`GOOGLE_VISION_API_KEY`, from <https://console.cloud.google.com/apis/credentials> after enabling the *Cloud Vision API*; a billing account is needed, the first 1,000 images a month are free): reads the NID photo to fill the membership form. **No card? Two free readers:** **OCR.space** (`OCRSPACE_API_KEY`, free key by email at <https://ocr.space/ocrapi/freekey>, 25,000 photos a month) and **Tesseract.js**, which runs inside the server with no key at all (it downloads its English data once into `.cache/tesseract`; `OCR_TESSERACT=off` disables it). Readers are tried in the order Cloud Vision → OCR.space → Gemini → Tesseract, and a reader that fails (bad key, no billing) hands over to the next one, so photo reading works out of the box.
+- **Gemini** (`GEMINI_API_KEY`, free at <https://aistudio.google.com/apikey>): AI document checks, a smarter help assistant, and AI briefs. Without it: documents show *not checked by AI*, the assistant answers from the FAQ, and briefs use simple rules.
+- **SSLCommerz sandbox** (`SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, free at <https://developer.sslcommerz.com/registration/>): real sandbox checkout with bKash, Nagad and cards. Without it, a clearly marked test checkout is used. SSLCommerz must be able to reach `PUBLIC_API_URL` (e.g. via ngrok) for the IPN.
+- **Email** (`RESEND_API_KEY` or `SENDGRID_API_KEY`, and `EMAIL_FROM`): statements and clearance certificates by email. Without it, emails are logged as *simulated* (admin → **More** → **Jobs and emails**).
+- **Withdrawal lock:** `WITHDRAWAL_LOCK_SHARE=0.1` (10% of what is still owed stays locked while a loan is active).
+- **Kisti Record signing key:** created once and kept in the database. To use your own, put an Ed25519 private key (PEM) in `KISTI_SIGNING_KEY`. `CLIENT_URL` must be the website's public address, because the QR codes point there.
+- **Daily jobs** run at `JOBS_DAILY_HOUR` (Dhaka time) while the server runs. **Reminder SMS stay simulated unless `AUTO_SMS=live`**, so test phone numbers are never texted by accident. With Telegram they are sent for real, because Telegram only reaches people who connected their own number. On Vercel, use Vercel Cron with `CRON_SECRET`.
+- **Risk model:** the weights are in `src/services/riskModel.json`. To retrain, install Python with `pip install scikit-learn numpy`, then run `python ml/train_risk_model.py` (or pass your own CSV of past loans) and restart.
 
 ## If something goes wrong
 | You see | Fix |
@@ -203,8 +302,6 @@ Restart with `npm run dev`. Log in as the admin → **SMS** → **Send a test SM
 | Website says **Cannot reach the Kisti server** | Window 1 (backend) is not running. Run `npm run dev` there. |
 | Login says the phone or password is wrong | Run `npm run seed` again. The password is `kisti1234`. |
 | Login says *waiting for head office approval* | That staff account is new. Log in as the admin → **Staff** → **Approve**. |
-| Google button says *not available yet* | Add `GOOGLE_CLIENT_ID` to `.env` (see Google sign-in above) and restart the backend. |
-| Google says *No Kisti account uses …* | That Gmail is not saved on any account. Sign up with it first. |
 | Postman `401 Please log in` | Run the folder **0 · Log in first** again; tokens last 7 days. |
 | *Record collections* says it is already recorded | Each meeting locks once. Run `npm run seed` to reset. |
 | A loan button is missing (e.g. no *Mark as disbursed*) | Each action only shows in the right status. Run `npm run seed` to get the sample loans back. |

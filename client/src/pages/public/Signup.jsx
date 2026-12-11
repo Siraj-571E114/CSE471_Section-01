@@ -1,31 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Briefcase, CheckCircle2, ChevronRight, IdCard, UserPlus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Briefcase, CheckCircle2, ChevronRight, IdCard, UserPlus } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
 import { Button, ErrorBox, cx } from '../../components/ui';
 import AuthShell from '../../components/AuthShell';
-import GoogleButton from '../../components/GoogleButton';
-import { Help, Label, OrDivider, PasswordField, PhoneField, TextField, phoneProblem } from '../../components/AuthFields';
+import { Help, Label, PasswordField, PhoneField, TextField, phoneProblem } from '../../components/AuthFields';
 
 const PATHS = [
   { key: 'new', icon: UserPlus, title: "I'm new to Kisti", text: 'Apply for membership with your NID. Takes about 10 minutes.', to: '/apply' },
   { key: 'member', icon: IdCard, title: "I'm already a member", text: 'You joined at the branch and have a passbook. Switch on online access.' },
   { key: 'staff', icon: Briefcase, title: "I'm branch staff", text: 'Branch managers request an account. Head office approves it.' }
 ];
-
-// Read the name and email inside a Google credential, only to fill in the form. The server never trusts this.
-function readGoogleProfile(credential) {
-  try {
-    const part = credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    const json = decodeURIComponent(atob(part).split('').map((c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
-    const p = JSON.parse(json);
-    return { name: p.name || '', email: p.email || '' };
-  } catch {
-    return null;
-  }
-}
 
 export default function Signup() {
   const [params, setParams] = useSearchParams();
@@ -128,7 +115,7 @@ function ActivateMember({ onBack }) {
         <TextField id="memberCode" label="Member ID" placeholder="M-1010" autoCapitalize="characters" value={f.memberCode} onChange={set('memberCode')} error={errors.memberCode} hint="Printed on the first page of your passbook" />
         <PhoneField value={f.phone} onChange={set('phone')} error={errors.phone} hint="The number registered at your branch" />
         <TextField id="nid" label="NID number" inputMode="numeric" placeholder="10, 13 or 17 digits" value={f.nid} onChange={set('nid')} error={errors.nid} />
-        <TextField id="email" label="Gmail (optional)" type="email" autoComplete="email" placeholder="name@gmail.com" value={f.email} onChange={set('email')} error={errors.email} hint="Add it to also log in with Google" />
+        <TextField id="email" label="Email (optional)" type="email" autoComplete="email" placeholder="name@gmail.com" value={f.email} onChange={set('email')} error={errors.email} hint="For your monthly statement by email" />
         <PasswordField id="password" label="Create a password" autoComplete="new-password" value={f.password} onChange={set('password')} error={errors.password} hint="At least 6 characters" />
         <PasswordField id="confirm" label="Type it again" autoComplete="new-password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} />
         <ErrorBox error={error} />
@@ -150,11 +137,6 @@ function StaffRequest({ onBack }) {
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
 
   useEffect(() => { api('/auth/config').then((r) => r.data.branches && setBranches(r.data.branches)).catch(() => {}); }, []);
-
-  const fromGoogle = (credential) => {
-    const p = readGoogleProfile(credential);
-    if (p) setF((s) => ({ ...s, name: s.name || p.name, email: p.email }));
-  };
 
   const check = () => {
     const e = {};
@@ -196,7 +178,7 @@ function StaffRequest({ onBack }) {
           {[
             ['Head office checks your employee ID', 'Usually within one working day.'],
             ['Your account is switched on', 'Until then, logging in will say the account is waiting.'],
-            ['Log in', 'With your mobile number and password, or with Google using ' + done.email + '.']
+            ['Log in', 'With your mobile number and the password you chose.']
           ].map(([t, d], i) => (
             <li key={t} className="flex gap-3">
               <span className="grid size-6 shrink-0 place-items-center rounded-full bg-sunk text-xs font-bold text-ink">{i + 1}</span>
@@ -215,16 +197,9 @@ function StaffRequest({ onBack }) {
       <h1 className="font-display text-[1.75rem] font-extrabold leading-tight tracking-tight text-ink">Staff sign-up</h1>
       <p className="mt-2 text-ink-soft">For branch managers. Head office checks your employee ID before your account is switched on.</p>
 
-      <div className="mt-7">
-        <GoogleButton onCredential={fromGoogle} text="signup_with" />
-        <p className="mt-2 text-center text-xs text-ink-soft">Fills in your name and Gmail. You still choose a password below.</p>
-      </div>
-      <OrDivider>or fill in yourself</OrDivider>
-
-      <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+      <form onSubmit={submit} noValidate className="mt-7 flex flex-col gap-5">
         <TextField id="name" label="Full name" autoComplete="name" value={f.name} onChange={set('name')} error={errors.name} />
-        <TextField id="email" label="Work email or Gmail" type="email" autoComplete="email" placeholder="name@gmail.com" value={f.email} onChange={set('email')} error={errors.email}
-          aside={f.email && !errors.email ? <span className="inline-flex items-center gap-1 text-xs font-medium text-ok"><BadgeCheck className="size-3.5" /> Google sign-in ready</span> : null} />
+        <TextField id="email" label="Work email or Gmail" type="email" autoComplete="email" placeholder="name@gmail.com" value={f.email} onChange={set('email')} error={errors.email} />
         <PhoneField value={f.phone} onChange={set('phone')} error={errors.phone} hint="Your office or personal mobile" />
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">

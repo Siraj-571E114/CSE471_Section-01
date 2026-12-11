@@ -19,6 +19,10 @@ const { dhakaToday } = require('../services/dates');
 const { audit } = require('../services/audit');
 const { notify } = require('../services/sms');
 const { HttpError, asyncHandler, ok } = require('../utils/http');
+// Module 3
+const { createSchedule } = require('../services/loanAccount');
+const { loanItem } = require('../services/queue');
+const { checkLoanDocument } = require('../services/documentAi');
 
 const STATUSES = LoanApplication.STATUSES;
 const dhakaDate = (d) => new Date(new Date(d).getTime() + 6 * 3600000).toISOString().slice(0, 10);
@@ -122,10 +126,26 @@ exports.getOne = asyncHandler(async (req, res) => {
     ladder: { level: ladder.level, totalLevels: ladder.totalLevels, currentLimit: ladder.currentLimit, ladderLimit: ladder.ladderLimit, savingsCap: ladder.savingsCap, limitedBySavings: ladder.limitedBySavings, trackRecord: ladder.trackRecord },
     eligibility,
     audit: auditLog,
+    // Module 3: the AI queue's priority, suggestion and repayment-risk score for this application
+    triage: ['Submitted', 'Under Review', 'Approved'].includes(app.status) ? await triageFor(app) : null,
     actions: req.user.role === 'manager'
       ? { canStart: canStartReview(app.status), canDecide: canDecide(app.status), canApprove: canDecide(app.status) && eligibility.eligible, canDisburse: canDisburse(app.status) }
       : { canStart: false, canDecide: false, canApprove: false, canDisburse: false }
   });
+});
+
+async function triageFor(app) {
+  const t = await loanItem(app, dhakaToday());
+  return { priority: t.priority, band: t.band, recommendation: t.recommendation, tone: t.tone, reasons: t.reasons, risk: t.risk, brief: t.brief };
+}
+
+// POST /api/loan-reviews/:appCode/documents/:fileName/ai-check   (manager, admin) runs the AI document check again
+exports.recheckDocument = asyncHandler(async (req, res) => {
+  const app = await findForStaff(req.user, req.params.appCode);
+  const doc = app.documents.find((d) => d.fileName === req.params.fileName);
+  if (!doc) throw new HttpError(404, 'Document not found on ' + app.appCode);
+  const result = await checkLoanDocument(app._id, doc.fileName);
+  ok(res, { fileName: doc.fileName, aiCheck: result }, 200, 'AI check: ' + result.status);
 });
 
 // POST /api/loan-reviews/:appCode/start   (manager) Submitted -> Under Review
@@ -204,6 +224,8 @@ exports.disburse = asyncHandler(async (req, res) => {
     application: app._id, appCode: app.appCode, productCode: app.productCode, tenureMonths: app.tenureMonths,
     instalmentAmount: app.monthlyInstalment, disbursement: { method: input.method, reference: input.reference || undefined, byName: req.user.name }
   });
+  // Module 3 (Member-3): the instalment schedule is generated as soon as the money is paid out
+  const plan = await createSchedule(loan, { annualRate: product ? product.annualRate : 24, frequency, member });
   app.status = 'Disbursed';
   app.disbursement = { ...input, reference: input.reference || undefined, loanCode: loan.loanCode, by: req.user.id, byName: req.user.name, at: new Date() };
   app.history.push({ status: 'Disbursed', note: input.amount + ' taka paid by ' + METHOD_LABEL[input.method] + ' on ' + input.date + (input.reference ? ' (ref ' + input.reference + ')' : '') + '. Loan ' + loan.loanCode, by: req.user.name });
@@ -211,10 +233,10 @@ exports.disburse = asyncHandler(async (req, res) => {
   await audit({ app, member, user: req.user, action: 'disbursed', fromStatus: 'Approved', toStatus: 'Disbursed', details: { amount: input.amount, date: input.date, method: input.method, reference: input.reference || null, loanCode: loan.loanCode } });
   const sms = await notify({
     event: 'loan_disbursed', to: member.phone, recipientName: member.name, member: member._id, memberCode: member.memberCode, branch: app.branch, ref: app.appCode,
-    vars: { amount: input.amount, loanCode: loan.loanCode, date: input.date, method: input.method, reference: input.reference, instalment: app.monthlyInstalment }, sentBy: req.user.name
+    vars: { amount: input.amount, loanCode: loan.loanCode, date: input.date, method: input.method, reference: input.reference, instalment: plan.instalment }, sentBy: req.user.name
   });
-  ok(res, { appCode: app.appCode, status: app.status, loanCode: loan.loanCode, disbursement: app.disbursement, sms: sms ? { status: sms.status, to: sms.to } : null }, 201,
-    'Disbursed. Loan ' + loan.loanCode + ' is now active for ' + member.name + '.');
+  ok(res, { appCode: app.appCode, status: app.status, loanCode: loan.loanCode, disbursement: app.disbursement, schedule: { instalments: plan.numberOfInstalments, instalment: plan.instalment, firstDue: plan.firstDue, totalPayable: plan.totalPayable }, sms: sms ? { status: sms.status, to: sms.to } : null }, 201,
+    'Disbursed. Loan ' + loan.loanCode + ' is now active for ' + member.name + ': ' + plan.numberOfInstalments + ' instalments of ' + plan.instalment + ' taka, first due ' + plan.firstDue + '.');
 });
 
 // GET /api/loan-audit?appCode=KST-A-3001&action=approved   (manager: own branch, admin: all)

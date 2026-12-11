@@ -3,7 +3,10 @@ const mongoose = require('mongoose');
 const EVENTS = [
   'membership_approved', 'membership_rejected',
   'loan_approved', 'loan_rejected', 'loan_changes_requested', 'loan_disbursed',
-  'complaint_answered', 'complaint_resolved', 'test'
+  'complaint_answered', 'complaint_resolved', 'test',
+  // Module 3
+  'payment_receipt', 'savings_receipt', 'instalment_due_tomorrow', 'instalment_overdue_1', 'instalment_overdue_7',
+  'withdrawal_approved', 'withdrawal_rejected', 'loan_closed', 'document_flagged', 'entry_reversed', 'kisti_record_shared'
 ];
 const STATUSES = ['queued', 'sent', 'delivered', 'failed', 'simulated'];
 
@@ -19,7 +22,7 @@ const smsLogSchema = new mongoose.Schema(
     ref: String, // what it is about: MA-0004, KST-A-3001, C-0102 ...
     text: { type: String, required: true },
     segments: { type: Number, default: 1 },
-    provider: { type: String, enum: ['bulksmsbd', 'twilio', 'simulated'], required: true },
+    provider: { type: String, enum: ['telegram', 'sendmysms', 'alpha', 'bulksmsbd', 'twilio', 'simulated'], required: true },
     status: { type: String, enum: STATUSES, default: 'queued', index: true },
     providerMessageId: { type: String, index: true },
     error: String,

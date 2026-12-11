@@ -1,11 +1,10 @@
-// Shared groundwork: logging in (phone + password, or Google), signing up, and "who am I".
+// Shared groundwork: logging in (phone + password), signing up, and "who am I".
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const Member = require('../models/Member');
 const { signToken } = require('../middleware/auth');
-const { GOOGLE_CLIENT_ID, BRANCHES } = require('../config');
+const { BRANCHES } = require('../config');
 const { normalizePhone, isValidPhone, normalizeNid, normalizeEmail, isValidEmail } = require('../services/validation');
-const { verifyGoogleCredential } = require('../services/google');
 const { HttpError, asyncHandler, ok, requireString } = require('../utils/http');
 
 // Staff who signed up online cannot log in until head office approves them.
@@ -23,7 +22,7 @@ async function startSession(res, user, message, code = 200) {
 }
 
 // GET /api/auth/config   (public) – what the login and sign-up pages need to know
-exports.config = (req, res) => ok(res, { googleClientId: GOOGLE_CLIENT_ID || null, branches: BRANCHES });
+exports.config = (req, res) => ok(res, { branches: BRANCHES });
 
 // POST /api/auth/login   { "phone": "01700000002", "password": "kisti1234" }
 exports.login = asyncHandler(async (req, res) => {
@@ -33,17 +32,6 @@ exports.login = asyncHandler(async (req, res) => {
   // Same message for a wrong phone or a wrong password, so nobody can guess which phones exist.
   if (!user || !user.active || !(await bcrypt.compare(password, user.passwordHash))) {
     throw new HttpError(401, 'Phone number or password is wrong');
-  }
-  assertCanLogIn(user);
-  await startSession(res, user);
-});
-
-// POST /api/auth/google   { "credential": "<ID token from Google>" }
-exports.google = asyncHandler(async (req, res) => {
-  const g = await verifyGoogleCredential(req.body.credential);
-  const user = await User.findOne({ email: g.email });
-  if (!user || !user.active) {
-    throw new HttpError(404, 'No Kisti account uses ' + g.email + '. Sign up first, or log in with your mobile number.');
   }
   assertCanLogIn(user);
   await startSession(res, user);

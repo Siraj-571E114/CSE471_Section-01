@@ -36,6 +36,19 @@ import SavingsAccounts from './pages/manager/SavingsAccounts';
 import SavingsAccount from './pages/manager/SavingsAccount';
 import SmsLog from './pages/shared/SmsLog';
 import AuditLog from './pages/shared/AuditLog';
+// Module 3
+import Help from './pages/public/Help';
+import Repayments from './pages/member/Repayments';
+import { PayResult, PayTest } from './pages/member/PayCheckout';
+import Statements from './pages/member/Statements';
+import AiQueue from './pages/manager/AiQueue';
+import Withdrawals, { WithdrawalReview } from './pages/manager/Withdrawals';
+import RiskBoard from './pages/manager/RiskBoard';
+import LoanAccount from './pages/manager/LoanAccount';
+import FaqManager from './pages/manager/FaqManager';
+import Jobs from './pages/admin/Jobs';
+import KistiRecord from './pages/member/KistiRecord';
+import Verify from './pages/public/Verify';
 
 const only = (roles, el) => <RequireRole roles={roles}>{el}</RequireRole>;
 
@@ -66,6 +79,9 @@ export default function App() {
         <Route path="apply/status" element={<ApplicationStatus />} />
         <Route path="loans" element={<Loans />} />
         <Route path="loans/calculator" element={<Calculator />} />
+        <Route path="help" element={<Help />} />
+        <Route path="verify/record/:code" element={<Verify kind="record" />} />
+        <Route path="verify/clearance/:code" element={<Verify kind="clearance" />} />
 
         {/* Member */}
         <Route path="me" element={only(['member'], <MemberHome />)} />
@@ -79,6 +95,11 @@ export default function App() {
         <Route path="me/loans/new" element={only(['member'], <LoanApply />)} />
         <Route path="me/loans/:appCode" element={only(['member'], <LoanTrack />)} />
         <Route path="me/loans/:appCode/edit" element={only(['member'], <LoanApply />)} />
+        <Route path="me/repay" element={only(['member'], <Repayments />)} />
+        <Route path="me/pay/test/:tranId" element={only(['member'], <PayTest />)} />
+        <Route path="me/pay/result" element={only(['member'], <PayResult />)} />
+        <Route path="me/statements" element={only(['member'], <Statements />)} />
+        <Route path="me/record" element={only(['member'], <KistiRecord />)} />
 
         {/* Branch manager */}
         <Route path="manage" element={only(['manager'], <ManagerHome />)} />
@@ -95,6 +116,12 @@ export default function App() {
         <Route path="manage/savings/:memberCode" element={only(['manager'], <SavingsAccount />)} />
         <Route path="manage/sms" element={only(['manager'], <SmsLog />)} />
         <Route path="manage/audit" element={only(['manager'], <AuditLog />)} />
+        <Route path="manage/queue" element={only(['manager'], <AiQueue />)} />
+        <Route path="manage/withdrawals" element={only(['manager'], <Withdrawals />)} />
+        <Route path="manage/withdrawals/:code" element={only(['manager'], <WithdrawalReview />)} />
+        <Route path="manage/risk" element={only(['manager'], <RiskBoard />)} />
+        <Route path="manage/loan-accounts/:loanCode" element={only(['manager'], <LoanAccount />)} />
+        <Route path="manage/help" element={only(['manager'], <FaqManager />)} />
 
         {/* Head office */}
         <Route path="admin" element={only(['admin'], <Products />)} />
@@ -110,6 +137,13 @@ export default function App() {
         <Route path="admin/savings/:memberCode" element={only(['admin'], <SavingsAccount back="/admin/savings" />)} />
         <Route path="admin/sms" element={only(['admin'], <SmsLog />)} />
         <Route path="admin/audit" element={only(['admin'], <AuditLog />)} />
+        <Route path="admin/queue" element={only(['admin'], <AiQueue />)} />
+        <Route path="admin/withdrawals" element={only(['admin'], <Withdrawals base="/admin/withdrawals" />)} />
+        <Route path="admin/withdrawals/:code" element={only(['admin'], <WithdrawalReview back="/admin/withdrawals" />)} />
+        <Route path="admin/risk" element={only(['admin'], <RiskBoard base="/admin/loan-accounts" />)} />
+        <Route path="admin/loan-accounts/:loanCode" element={only(['admin'], <LoanAccount back="/admin/risk" />)} />
+        <Route path="admin/help" element={only(['admin'], <FaqManager />)} />
+        <Route path="admin/jobs" element={only(['admin'], <Jobs />)} />
 
         <Route path="*" element={<NotFound />} />
       </Route>

@@ -7,8 +7,10 @@ const SavingsAccount = require('../models/SavingsAccount');
 const { nextCode } = require('../models/Counter');
 const { notify } = require('../services/sms');
 const storage = require('../services/storage');
+const { checkMembershipNid, inBackground } = require('../services/documentAi');
 const { normalizeNid, isValidNid, normalizePhone, isValidPhone, ageOn, normalizeEmail, isValidEmail } = require('../services/validation');
 const { BRANCHES } = require('../config');
+const { readNid } = require('../services/ocr');
 const { HttpError, asyncHandler, ok, requireString } = require('../utils/http');
 
 const OPEN = ['Pending', 'Approved'];
@@ -80,8 +82,10 @@ exports.apply = asyncHandler(async (req, res) => {
     const photos = { nid: await storage.save(nidFile, 'nid'), self: await storage.save(selfFile, 'members') };
     const app = await MembershipApplication.create({
       appNo, fullName, phone, email: email || undefined, passwordHash: await bcrypt.hash(password, 10), nid, dob, address, occupation, monthlyIncome, branch, nominee, photos,
-      status: 'Pending', history: [{ status: 'Pending', note: 'Application submitted', by: fullName }]
+      status: 'Pending', history: [{ status: 'Pending', note: 'Application submitted', by: fullName }], aiCheck: { status: 'pending' }
     });
+    // Module 3 (Member-1): the AI checks the NID photo in the background; the applicant does not wait
+    inBackground(checkMembershipNid(app._id));
     ok(res, { appNo: app.appNo, status: app.status, branch: app.branch, submittedAt: app.createdAt }, 201,
       'Application ' + app.appNo + ' submitted. Keep this number to check your status.');
   } finally {
@@ -99,8 +103,40 @@ exports.status = asyncHandler(async (req, res) => {
     appNo: app.appNo, fullName: app.fullName, branch: app.branch, status: app.status,
     submittedAt: app.createdAt, history: app.history,
     decision: app.decision && app.decision.at ? { at: app.decision.at, reason: app.decision.reason || null, byName: app.decision.byName } : null,
-    memberCode: app.member ? app.member.memberCode : null
+    memberCode: app.member ? app.member.memberCode : null,
+    // Module 3: if the AI flagged the NID photo, the applicant is asked for a clearer or correct copy
+    nidCheck: app.aiCheck && app.aiCheck.status ? { status: app.aiCheck.status, reasons: app.aiCheck.status === 'flagged' ? app.aiCheck.reasons : [], advice: app.aiCheck.advice || '' } : null,
+    canReuploadNid: app.status === 'Pending' && (app.nidReuploads || 0) < 3
   });
+});
+
+// PUT /api/memberships/status/nid-photo   (public, form-data: appNo, phone, nidPhoto) replaces the NID photo
+// while the application is Pending (for example after the AI check asked for a clearer copy). Max 3 times.
+exports.reuploadNid = asyncHandler(async (req, res) => {
+  const file = req.files && req.files.nidPhoto && req.files.nidPhoto[0];
+  try {
+    if (!file) throw new HttpError(400, 'Add the new NID photo', [{ field: 'nidPhoto', message: 'Add a photo' }]);
+    const app = await MembershipApplication.findOne({ appNo: String(req.body.appNo || '').trim().toUpperCase(), phone: normalizePhone(req.body.phone) });
+    if (!app) throw new HttpError(404, 'No application found with that number and phone');
+    if (app.status !== 'Pending') throw new HttpError(409, 'This application is already ' + app.status);
+    if ((app.nidReuploads || 0) >= 3) throw new HttpError(409, 'You have replaced the photo 3 times. Please visit your branch.');
+    app.photos.nid = await storage.save(file, 'nid');
+    app.nidReuploads = (app.nidReuploads || 0) + 1;
+    app.aiCheck = { status: 'pending' };
+    app.history.push({ status: 'Pending', note: 'New NID photo uploaded', by: app.fullName });
+    await app.save();
+    inBackground(checkMembershipNid(app._id));
+    ok(res, { appNo: app.appNo, nidCheck: { status: 'pending' } }, 200, 'New photo received. It is being checked now.');
+  } finally {
+    storage.discard([file]);
+  }
+});
+
+// POST /api/memberships/:appNo/ai-check   (manager, admin) runs the AI check on the NID photo again
+exports.recheckNid = asyncHandler(async (req, res) => {
+  const app = await findForStaff(req.user, req.params.appNo);
+  const result = await checkMembershipNid(app._id);
+  ok(res, { appNo: app.appNo, aiCheck: result }, 200, 'AI check: ' + (result ? result.status : 'no photo'));
 });
 
 const branchFilter = (user) => (user.role === 'manager' ? { branch: user.branch } : {});
@@ -116,7 +152,7 @@ exports.list = asyncHandler(async (req, res) => {
     filter.$or = [{ fullName: rx }, { appNo: rx }, { nid: normalizeNid(q) || '__none__' }, { phone: normalizePhone(q) || '__none__' }];
   }
   const [items, counts] = await Promise.all([
-    MembershipApplication.find(filter).select('appNo fullName phone nid branch occupation status createdAt photos.self decision.at').sort('-createdAt').limit(200).lean(),
+    MembershipApplication.find(filter).select('appNo fullName phone nid branch occupation status createdAt photos.self decision.at aiCheck.status').sort('-createdAt').limit(200).lean(),
     MembershipApplication.aggregate([{ $match: base }, { $group: { _id: '$status', n: { $sum: 1 } } }])
   ]);
   ok(res, { counts: Object.fromEntries(counts.map((c) => [c._id, c.n])), applications: items });
@@ -161,7 +197,7 @@ exports.decide = asyncHandler(async (req, res) => {
     memberCode: await nextCode('member'), name: app.fullName, phone: app.phone, nid: app.nid, branch: app.branch,
     membershipStatus: 'approved', joinedAt: new Date(), monthlyIncome: app.monthlyIncome
   });
-  // The email links Google sign-in; skip it if someone else took it while the application was waiting.
+  // The email (for statements); skip it if someone else took it while the application was waiting.
   const email = app.email && !(await User.exists({ email: app.email })) ? app.email : undefined;
   const user = await User.create({ name: app.fullName, phone: app.phone, email, passwordHash: app.passwordHash, role: 'member', branch: app.branch, member: member._id });
   member.user = user._id;
@@ -175,4 +211,19 @@ exports.decide = asyncHandler(async (req, res) => {
   // Module 2 (Member-4): the new member is told by SMS
   const sms = await notify({ event: 'membership_approved', to: app.phone, recipientName: app.fullName, member: member._id, memberCode: member.memberCode, branch: app.branch, ref: app.appNo, vars: { name: app.fullName, memberCode: member.memberCode, phone: app.phone }, sentBy: req.user.name });
   ok(res, { appNo: app.appNo, status: app.status, memberCode: member.memberCode, sms: sms ? { status: sms.status, to: sms.to } : null }, 200, 'Approved. ' + app.fullName + ' is now member ' + member.memberCode + ' and can log in.' + (sms ? ' SMS ' + sms.status + '.' : ''));
+});
+
+// POST /api/memberships/nid-ocr   form-data: nidPhoto (JPG/PNG/WebP, max 5 MB)   (public, no login)
+// Reads the name, NID number and date of birth from the NID photo to fill the form. Fields the system is
+// unsure about are listed in "uncertain"; the applicant checks and corrects every field before sending.
+const ocrHits = new Map();
+exports.readNidPhoto = asyncHandler(async (req, res) => {
+  if (!req.file) throw new HttpError(400, 'Choose a photo of the front of your NID ("nidPhoto")');
+  const key = req.ip || 'x';
+  const now = Date.now();
+  const recent = (ocrHits.get(key) || []).filter((t) => now - t < 10 * 60 * 1000);
+  if (recent.length >= 15) throw new HttpError(429, 'Too many tries. Please wait a few minutes or type your details.');
+  ocrHits.set(key, [...recent, now]);
+  const r = await readNid({ buffer: req.file.buffer, mimeType: req.file.mimetype });
+  ok(res, r, 200, r.ok ? (r.uncertain.length ? 'Read from your NID. Please check the highlighted fields.' : 'Read from your NID. Please check every field.') : r.message);
 });

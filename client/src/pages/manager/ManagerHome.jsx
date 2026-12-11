@@ -1,10 +1,11 @@
 // Manager's day at a glance: today's meetings, loans and applications waiting, complaints and SMS problems.
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarCheck2, ClipboardList, HandCoins, History, MessageSquareText, MessagesSquare, PiggyBank, ScrollText } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BrainCircuit, CalendarCheck2, ClipboardList, HandCoins, History, MessageSquareText, MessagesSquare, PiggyBank, ScrollText, Wallet } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { useApi } from '../../lib/useApi';
 import { fmtMeeting, taka } from '../../lib/format';
-import { Card, CountUp, ErrorBox, IconTile, Skeleton, StatusBadge } from '../../components/ui';
+import { Badge, Card, CountUp, ErrorBox, IconTile, Skeleton, StatusBadge } from '../../components/ui';
+import { BAND_TONE, PriorityDial } from '../../components/Triage';
 
 const todayIso = () => new Date(Date.now() + 6 * 3600000).toISOString().slice(0, 10);
 
@@ -28,6 +29,9 @@ export default function ManagerHome() {
   const loans = useApi('/loan-reviews?status=' + encodeURIComponent('Submitted,Under Review,Approved'));
   const savings = useApi('/savings/accounts');
   const sms = useApi('/sms/logs?status=failed');
+  const queue = useApi('/triage/queue?plan=true');
+  const risk = useApi('/risk/loans');
+  const withdrawals = useApi('/savings/withdrawals?status=Pending');
   const today = todayIso();
   const meetingToday = (samities.data || []).filter((s) => s.lastMeeting === today);
   const lc = loans.data && loans.data.counts;
@@ -47,7 +51,35 @@ export default function ManagerHome() {
         )}
       </div>
 
+      {/* Module 3: the AI priority queue (faculty suggestion) */}
+      {queue.data && (
+        <Card className="glow-border relative overflow-hidden rounded-[2rem] p-6">
+          <div aria-hidden="true" className="pointer-events-none absolute -left-20 -top-24 size-72 rounded-full bg-violet/20 blur-3xl" />
+          <div className="relative grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.16em] text-violet-deep"><BrainCircuit className="size-5" /> AI priority queue</div>
+              <div className="mt-2 font-display text-4xl font-extrabold text-ink"><CountUp value={queue.data.counts.all} /> <span className="text-xl font-bold text-ink-soft">waiting</span></div>
+              <p className="mt-2 text-ink-soft">{queue.data.plan ? queue.data.plan.text : ''}</p>
+              <Link to="/manage/queue" className="btn-gradient mt-4 inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold text-white">Open the queue <ArrowRight className="size-4" /></Link>
+            </div>
+            <ol className="flex flex-col gap-2">
+              {queue.data.items.slice(0, 3).map((it) => (
+                <li key={it.kind + it.code}>
+                  <Link to={it.link} className="flex items-center gap-3 rounded-2xl bg-sunk/70 px-3 py-2.5 transition hover:bg-violet-soft/60">
+                    <PriorityDial value={it.priority} band={it.band} size={46} />
+                    <div className="min-w-0 flex-1"><div className="truncate font-semibold text-ink">{it.title}</div><div className="truncate text-xs text-ink-soft">{it.reasons[0] && it.reasons[0].text}</div></div>
+                    <Badge tone={BAND_TONE[it.band]}>{it.recommendation}</Badge>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </Card>
+      )}
+
       <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Counter to="/manage/risk" icon={AlertTriangle} tone="orange" title="Overdue members" sub={risk.data ? risk.data.counts.High + ' high risk · call them first' : 'Call them first'} value={risk.data ? risk.data.counts.overdue : null} alert={risk.data && risk.data.counts.overdue > 0} />
+        <Counter to="/manage/withdrawals" icon={Wallet} tone="violet" title="Withdrawals waiting" sub="Savings requests" value={withdrawals.data ? withdrawals.data.counts.Pending : null} />
         <Counter to="/manage/loans" icon={ScrollText} tone="brand" title="Loans to review" sub="Submitted or under review" value={lc ? lc.Submitted + lc['Under Review'] : null} />
         <Counter to="/manage/loans" icon={HandCoins} tone="orange" title="Approved, not paid out" sub="Waiting for disbursement" value={lc ? lc.Approved : null} />
         <Counter to="/manage/applications" icon={ClipboardList} tone="violet" title="Membership applications" sub="Waiting for your decision" value={apps.data ? apps.data.applications.length : null} />

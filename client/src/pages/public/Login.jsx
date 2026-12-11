@@ -4,8 +4,7 @@ import { ArrowRight, ChevronDown, KeyRound } from 'lucide-react';
 import { useAuth, HOME_BY_ROLE } from '../../lib/auth';
 import { Button, ErrorBox, cx } from '../../components/ui';
 import AuthShell from '../../components/AuthShell';
-import GoogleButton from '../../components/GoogleButton';
-import { OrDivider, PasswordField, PhoneField, phoneProblem, showPhone } from '../../components/AuthFields';
+import { PasswordField, PhoneField, phoneProblem, showPhone } from '../../components/AuthFields';
 
 // Sample logins from "npm run seed". Shown only while developing (npm run dev), never in a production build.
 const DEMO = [
@@ -17,7 +16,7 @@ const DEMO = [
 const SHOW_DEMO = Boolean(import.meta.env && import.meta.env.DEV);
 
 export default function Login() {
-  const { login, loginWithGoogle } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [phone, setPhone] = useState('');
@@ -45,18 +44,6 @@ export default function Login() {
       setError(err);
       setShaking(true);
       if (err.status === 401) { setPassword(''); passwordRef.current && passwordRef.current.focus(); }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const google = async (credential) => {
-    setBusy(true);
-    setError(null);
-    try {
-      goHome(await loginWithGoogle(credential, remember));
-    } catch (err) {
-      setError(err);
     } finally {
       setBusy(false);
     }
@@ -96,10 +83,6 @@ export default function Login() {
         </Button>
         {!remember && <p className="-mt-2 text-center text-xs text-ink-soft">You will be logged out when you close the browser. Good for shared phones.</p>}
       </form>
-
-      <OrDivider />
-      <GoogleButton onCredential={google} text="signin_with" disabled={busy} />
-      <p className="mt-2 text-center text-xs text-ink-soft">Works if your Gmail is saved on your Kisti account.</p>
 
       <p className="mt-8 text-center text-sm text-ink-soft">
         Don&apos;t have an account? <Link to="/signup" className="font-semibold text-brand-deep hover:underline">Sign up</Link>

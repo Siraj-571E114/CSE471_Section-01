@@ -1,0 +1,86 @@
+{
+  "model": "logistic_regression",
+  "trainedWith": "scikit-learn",
+  "data": "synthetic (6000 loans)",
+  "testAuc": 0.81,
+  "missRate": 0.133,
+  "intercept": -2.397593026738501,
+  "thresholds": {
+    "medium": 0.25,
+    "high": 0.5
+  },
+  "features": [
+    {
+      "name": "late_rate",
+      "meaning": "Share of past instalments paid late or still overdue",
+      "up": "Has paid instalments late before",
+      "down": "Pays instalments on time",
+      "mean": 0.14657411103751916,
+      "scale": 0.11476794321884613,
+      "weight": 0.45633575730215054
+    },
+    {
+      "name": "overdue_now",
+      "meaning": "Instalments overdue right now",
+      "up": "Has overdue instalments now",
+      "down": "Nothing overdue now",
+      "mean": 0.3257777777777778,
+      "scale": 0.6912805794365767,
+      "weight": 0.3793990606963955
+    },
+    {
+      "name": "days_overdue",
+      "meaning": "Days the oldest unpaid instalment is overdue (/30)",
+      "up": "An instalment is long overdue",
+      "down": "No long overdue instalment",
+      "mean": 0.13996429281798606,
+      "scale": 0.3233070147710145,
+      "weight": 0.24289478095485317
+    },
+    {
+      "name": "savings_regularity",
+      "meaning": "Weeks with a savings deposit in the last 12 weeks (0-1)",
+      "up": "Saves irregularly",
+      "down": "Saves regularly every week",
+      "mean": 0.6736656311167709,
+      "scale": 0.1609761842070785,
+      "weight": -0.34503287874966926
+    },
+    {
+      "name": "instalment_to_income",
+      "meaning": "Monthly instalment / monthly income",
+      "up": "Instalment is a big share of income",
+      "down": "Instalment is small next to income",
+      "mean": 0.24003533999303642,
+      "scale": 0.09094769199338895,
+      "weight": 0.47332795092024055
+    },
+    {
+      "name": "loan_to_savings_log",
+      "meaning": "log(1 + loan amount / savings)",
+      "up": "Loan is large compared with savings",
+      "down": "Good savings compared with the loan",
+      "mean": 1.572077615462619,
+      "scale": 0.4629271490192897,
+      "weight": 0.1893232840236936
+    },
+    {
+      "name": "membership_years",
+      "meaning": "Years as a member",
+      "up": "New member",
+      "down": "Long-standing member",
+      "mean": 1.8040401633338443,
+      "scale": 1.2739121299174898,
+      "weight": -0.23736020467403762
+    },
+    {
+      "name": "clean_loans",
+      "meaning": "Earlier loans repaid fully on time",
+      "up": "No clean repayment record yet",
+      "down": "Repaid earlier loans on time",
+      "mean": 1.2504444444444445,
+      "scale": 1.325371990642746,
+      "weight": -0.39273872741768817
+    }
+  ]
+}

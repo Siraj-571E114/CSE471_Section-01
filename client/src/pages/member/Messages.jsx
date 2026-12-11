@@ -1,9 +1,10 @@
-// Feature 4 (Member-4), member side: every SMS Kisti has sent to this member.
+// Feature 4 (Member-4), member side: every message Kisti has sent to this member (Telegram or SMS).
 import { BellRing, CheckCheck, MessageSquareText } from 'lucide-react';
 import { useApi } from '../../lib/useApi';
 import { fmtDateTime } from '../../lib/format';
 import { Card, Empty, ErrorBox, IconTile, PageHeader, Skeleton, StatusBadge } from '../../components/ui';
 import PhoneMock from '../../components/PhoneMock';
+import { TelegramConnect } from '../../components/TelegramConnect';
 
 const WHEN = [
   'Your membership is approved or rejected',
@@ -15,7 +16,8 @@ export default function Messages() {
   const { data, loading, error, reload } = useApi('/sms/mine');
   return (
     <div>
-      <PageHeader eyebrow="SMS" title="Messages" bn="বার্তা" subtitle="Kisti texts you on any phone when something important happens. Here is every message we have sent you." />
+      <PageHeader eyebrow="Messages" title="Messages" bn="বার্তা" subtitle="Kisti messages you on Telegram (or by SMS) when something important happens. Here is every message we have sent you." />
+      <TelegramConnect className="mb-6" />
       {loading && <Skeleton rows={4} />}
       <ErrorBox error={error} onRetry={reload} />
       {data && (
@@ -23,9 +25,9 @@ export default function Messages() {
           <PhoneMock messages={data.messages} phone={data.phone} />
           <div className="flex flex-col gap-4">
             <Card className="bg-brand-gradient-soft p-6">
-              <div className="flex items-center gap-3"><IconTile icon={BellRing} /><h2 className="font-display text-xl font-bold text-ink">You get an SMS when…</h2></div>
+              <div className="flex items-center gap-3"><IconTile icon={BellRing} /><h2 className="font-display text-xl font-bold text-ink">You get a message when…</h2></div>
               <ul className="mt-4 space-y-2">{WHEN.map((w) => <li key={w} className="flex gap-2 text-ink"><CheckCheck className="mt-0.5 size-4 shrink-0 text-brand" />{w}</li>)}</ul>
-              <p className="mt-3 text-sm text-ink-soft">Messages go to <strong className="text-ink">{data.phone}</strong>. If your number changes, tell your branch.</p>
+              <p className="mt-3 text-sm text-ink-soft">Messages are for <strong className="text-ink">{data.phone}</strong>. If your number changes, tell your branch.</p>
             </Card>
             {!data.messages.length ? <Empty icon={MessageSquareText} title="No messages yet" /> : (
               <ul className="stagger flex flex-col gap-3">

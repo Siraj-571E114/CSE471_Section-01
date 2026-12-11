@@ -1,4 +1,4 @@
-# Kisti demo – Module 1 (6 min) and Module 2 (6 min)
+# Kisti demo – Module 1 (6 min), Module 2 (6 min) and Module 3 (10 min)
 
 Before you start, run `npm run seed`, `npm run dev` in the project folder and `npm run dev` in `client`, then open <http://localhost:5173>. Every password is **kisti1234**. Open **Demo logins** under the login form to fill an account in one click.
 
@@ -82,9 +82,56 @@ Run `npm run seed` again first so the sample loans are in their starting states.
 6. Click **Audit log** at the top of the Loans page: every step with who, when and the reason.
 
 ## 8 · SMS notifications (≈ 1.5 min)
+0. With `TELEGRAM_BOT_TOKEN` set (README > Telegram): log in as **Rahima** → **More** → **Messages** → **Connect Telegram** → press **Start** in Telegram. Every message below then arrives in her Telegram chat.
 1. As **Kamal** → **SMS**: every message (membership, loan and complaint), with its status. One has **failed**: click **Send again**.
 2. Log in as **Rokeya** (`01711000007`) → **Messages**: the "changes requested" SMS from step 7, shown on a phone. **My loans** shows the tracker at *Changes Requested* with an **Update and resubmit** button.
 3. Log in as the **admin** (`01700000001`) → **SMS** → **Send a test SMS** to any number. With no SMS keys in `.env` it is logged as *simulated*. Add BulkSMSBD or Twilio keys to send real messages (see README).
+
+---
+
+# Module 3
+
+Run `npm run seed` again first.
+
+## 9 · Save and resume a half-filled form (faculty suggestion, ≈ 1.5 min)
+1. Log in as **Rahima** → **My loans** → **Apply for a loan**. Pick a product, type an amount and a purpose, go to step 2 and type income **18000** and expenses **9000**. A small "Saved" note appears.
+2. Close the tab. Open <http://localhost:5173>, log in as Rahima again and open **Apply for a loan**: a banner says the application was saved, with **Continue** and **Start over**. Click **Continue**: the same step and answers come back.
+3. Log out. Open **Become a member**, fill in a few fields (name, phone), then click **Save and continue later**. Note the 6-letter resume code.
+4. Open the page in an InPrivate window (a "new device") → **I have a resume code** → phone + code. The answers come back. The password is never saved, so it must be typed again.
+
+## 10 · AI queue for managers (faculty suggestion, ≈ 1.5 min)
+1. Log in as **Kamal** (`01700000002`) → **AI queue**. Loan applications, new members and withdrawals are in one list, most urgent first, each with a priority dial, the reasons and a suggestion (*Likely approve*, *Needs a closer look*, *Likely reject*, *Pay out now*).
+2. Click **AI brief** on one item: a short summary. Without a Gemini key it says *Brief (from the rules)*.
+3. Click **Open** on an item to go to its review page. The manager still makes the decision; the AI only sorts and explains.
+
+## 11 · NID OCR auto-fill, AI document check and savings withdrawal (≈ 2 min)
+1. Log out → **Become a member** → **Choose NID photo** in *Fill from my NID photo* and pick a photo of the front of an NID. The name, NID number and date of birth are filled in; any field the system is unsure of is highlighted in amber with the reason. On the last step, the applicant must tick *I checked my name, NID number and date of birth* before sending. (Works with no key: Tesseract reads the photo on the server, which takes a few seconds the first time. A Cloud Vision or OCR.space key is used first if set.)
+2. Log in as **Farzana** (`01700000003`, Mohammadpur) → **Loans** → **KST-A-3003**: one document is **flagged** by the AI with the reason. Click **Check again** to re-run it.
+3. Log in as **Nasima** (`01711000005`) → **Savings**: she has an active loan, so the box says how much stays locked (minimum balance + 10% of what she still owes). Then log in as **Rahima** (no active loan: everything above the ৳200 minimum balance is free) → **Savings** → **Request a withdrawal** → 1000 and a reason → **Send to manager**. (Close the box halfway and reopen it: the request is restored.)
+4. As **Kamal** → **Withdrawals** → open Rahima's request → **Approve and pay out** with a reason. Her balance drops and an SMS is logged.
+
+## 12 · Help assistant (≈ 1 min)
+1. Log out. Click the **Help** bubble at the bottom right and ask *"What documents do I need for a loan?"*. Switch to **বাংলা** and ask *"শাখা কখন খোলা থাকে?"*.
+2. Log in as **Rahima** and ask *"How much savings do I have?"*: it answers from her own account.
+3. Ask something it can't know: it offers **Ask your branch (complaint form)**. As **Kamal** → **More** → **Help answers**, the question is listed; turn it into an FAQ.
+
+## 13 · Instalments and online payment (≈ 1.5 min)
+1. Log in as **Jesmin** (`01711000011`) → **Instalments**: the schedule shows 5 paid and 1 left.
+2. **Pay online** → **Pay it all off** → the **Test checkout** opens (with SSLCommerz keys it is the real sandbox page). Choose bKash and pay.
+3. *Payment received* → **Download receipt**. The loan is now **Fully repaid** and the **Clearance certificate** can be downloaded. Its QR code opens the public check page.
+
+## 14 · Reminders, overdue list, risk and reports (≈ 1.5 min)
+1. As **Kamal** → **Overdue** → **Overdue today**: Parvin (19 days) and Salma (10 days) are flagged **Visit**, Nasima (5 days) **Call**. **Needs attention** shows high-risk loans with the reasons; open **About the model**.
+2. Click **Run today's check**: reminders are sent (simulated) and scores are updated. Export the branch summary as **PDF** or **Excel**.
+3. As **Kamal** → **More** → **Ledger** → reverse any entry with a reason: the member gets an SMS about it (see **More** → **SMS**).
+4. Log in as the **admin** → **More** → **Jobs and emails** → run the monthly job: members with an email get last month's statement as a PDF.
+
+## 15 · Kisti Record (≈ 1.5 min)
+1. Log in as **Rahima** → **Kisti Record**: savings balance, 12-month savings chart, loans, amount owed and on-time rate.
+2. **Download a signed record**: the PDF has the fingerprint, the Ed25519 signature details and a QR code.
+3. On **KR-2026-0001** (already shared) click **Sharing and checks**: the QR code, the link, and *Checked: genuine* from a bank's phone. Copy the link and open it in an InPrivate window: **Genuine and unchanged**.
+4. Back in the box, click **Stop sharing now**, then reload the InPrivate window: *The member stopped sharing*. The check list shows that attempt too.
+5. On a new record, click **Share** → **Share for 30 days** to start sharing it.
 
 ---
 

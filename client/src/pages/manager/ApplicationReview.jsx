@@ -1,4 +1,5 @@
 // Feature 1 (Member-1), staff side: photos beside the typed details, then approve or reject with a reason.
+// Module 3: the AI check of the NID photo (Member-1) and the AI priority suggestion for the queue.
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, X } from 'lucide-react';
@@ -8,6 +9,8 @@ import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
 import { fmtDate, fmtDateTime, groupNid, taka } from '../../lib/format';
 import { Button, Card, ErrorBox, Field, Modal, Skeleton, StatusBadge, Textarea, cx } from '../../components/ui';
+import { AiCheckDetails } from '../../components/AiCheck';
+import { TriageCard } from '../../components/Triage';
 
 const REASONS = ['NID photo is unclear', 'Details do not match the NID', 'Lives outside our branch area', 'Nominee details are incomplete'];
 const age = (dob) => Math.floor((Date.now() - new Date(dob).getTime()) / (365.25 * 86400000));
@@ -22,6 +25,11 @@ export default function ApplicationReview({ back = '/manage/applications' }) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [zoom, setZoom] = useState(null);
+  const q = useApi('/triage/queue?kind=membership', { skip: !a || a.status !== 'Pending' });
+  const triage = q.data ? q.data.items.find((i) => i.code === appNo) : null;
+  const recheck = async () => {
+    try { const r = await api('/memberships/' + appNo + '/ai-check', { method: 'POST' }); toast(r.message); reload(); } catch (e) { toast(e.message, 'bad'); }
+  };
 
   if (loading) return <Skeleton rows={5} />;
   if (error) return <ErrorBox error={error} onRetry={reload} />;
@@ -53,9 +61,11 @@ export default function ApplicationReview({ back = '/manage/applications' }) {
           </div>
         )}
       </div>
+      {triage && <div className="mb-6"><TriageCard triage={triage} kind="membership" code={appNo} /></div>}
       <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
         {/* Photos beside the details, so the manager can compare them */}
         <div className="flex flex-col gap-4">
+          {a.aiCheck && <AiCheckDetails check={a.aiCheck} forStaff onRecheck={a.status === 'Pending' ? recheck : undefined} />}
           {[['NID card', a.photos.nid], ['Applicant', a.photos.self]].map(([label, p]) => (
             <figure key={label} className="overflow-hidden rounded-2xl border border-line bg-card">
               <button type="button" onClick={() => setZoom(p.url)} className="block w-full bg-sunk"><img src={p.url} alt={label} className={cx('w-full object-contain', label === 'Applicant' ? 'max-h-64' : 'max-h-80')} /></button>

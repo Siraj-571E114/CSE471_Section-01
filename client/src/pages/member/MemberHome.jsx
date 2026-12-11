@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, Calculator, MessageSquareText, MessageSquareWarning, ReceiptText, Sparkles, TrendingUp, Users } from 'lucide-react';
+import { ArrowRight, Bot, CalendarDays, Calculator, FileText, MessageSquareText, MessageSquareWarning, ReceiptText, Sparkles, TrendingUp, Users, Wallet } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { useApi } from '../../lib/useApi';
 import { fmtMeeting, taka } from '../../lib/format';
@@ -85,12 +85,16 @@ export default function MemberHome() {
 
       <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { to: '/me/loans', icon: Sparkles, tone: 'brand', title: 'Apply for a loan', text: 'Check the rules, then apply in four steps.' },
+          { to: '/me/repay', icon: Wallet, tone: 'brand', title: 'Pay an instalment', text: 'See what is due and pay online with bKash, Nagad or a card.' },
+          { to: '/me/loans', icon: Sparkles, tone: 'violet', title: 'Apply for a loan', text: 'Check the rules, then apply in four steps. Stop any time; it is saved.' },
+          { to: '/me/statements', icon: FileText, tone: 'teal', title: 'Statements', text: 'Any month as a PDF, or by email.' },
+          { to: '/help', icon: Bot, tone: 'orange', title: 'Ask for help', text: 'Questions in Bangla or English, answered at once.' },
           { to: '/me/transactions', icon: ReceiptText, tone: 'violet', title: 'Transactions', text: 'Every deposit and instalment with its receipt. Flag anything wrong.' },
           { to: '/me/complaints', icon: MessageSquareWarning, tone: 'orange', title: 'Complaints', text: 'Ask a question or report a problem, and follow the replies.' },
-          { to: '/loans/calculator', icon: Calculator, tone: 'teal', title: 'Loan calculator', text: 'See your instalment before you apply.' }
+          { to: '/me/savings', icon: Wallet, tone: 'teal', title: 'Withdraw savings', text: 'Ask for money from your savings, with a reason.' },
+          { to: '/loans/calculator', icon: Calculator, tone: 'brand', title: 'Loan calculator', text: 'See your instalment before you apply.' }
         ].map((c) => (
-          <Link key={c.to} to={c.to} className="group">
+          <Link key={c.title} to={c.to} className="group">
             <Card interactive className="h-full p-5">
               <IconTile icon={c.icon} tone={c.tone} />
               <div className="mt-3 font-display text-lg font-bold text-ink">{c.title}</div>

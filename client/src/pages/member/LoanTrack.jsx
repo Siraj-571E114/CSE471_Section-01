@@ -8,6 +8,7 @@ import { useToast } from '../../lib/toast';
 import { fmtDate, fmtDateTime, taka } from '../../lib/format';
 import { Button, Card, CountUp, ErrorBox, Modal, Skeleton, StatusBadge, cx } from '../../components/ui';
 import LoanTracker from '../../components/LoanTracker';
+import { AiCheckBadge, AiCheckDetails } from '../../components/AiCheck';
 
 export default function LoanTrack() {
   const { appCode } = useParams();
@@ -86,6 +87,7 @@ export default function LoanTrack() {
           <div><div className="text-xs font-semibold uppercase tracking-wider text-white/75">Disbursed</div><div className="font-display text-3xl font-extrabold">{taka(t.disbursement.amount)}</div></div>
           <div><div className="text-xs font-semibold uppercase tracking-wider text-white/75">How and when</div><div className="font-semibold">{t.disbursement.methodLabel} · {fmtDate(t.disbursement.date + 'T12:00:00+06:00')}</div>{t.disbursement.reference && <div className="font-mono text-sm text-white/80">Ref {t.disbursement.reference}</div>}</div>
           <div><div className="text-xs font-semibold uppercase tracking-wider text-white/75">Loan number</div><div className="font-display text-2xl font-bold">{t.disbursement.loanCode}</div><div className="text-sm text-white/80">by {t.disbursement.byName}</div></div>
+          <Link to="/me/repay" className="inline-flex h-11 w-fit items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-[#1A0B12] sm:col-span-4">See instalments and pay online →</Link>
         </div>
       )}
 
@@ -101,9 +103,14 @@ export default function LoanTrack() {
           {!a.documents.length && <p className="text-sm text-ink-soft">No documents yet.</p>}
           <ul className="flex flex-col gap-2">
             {a.documents.map((d) => (
-              <li key={d.fileName}><a href={d.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-2xl border border-line bg-card px-4 py-2.5 text-sm transition hover:border-violet/50"><FileText className="size-4 text-violet" /><span className="flex-1 truncate font-medium text-ink">{d.originalName}</span><span className="text-xs text-ink-soft">{fmtDate(d.uploadedAt)}</span></a></li>
+              <li key={d.fileName}>
+                <a href={d.url} target="_blank" rel="noreferrer" className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-card px-4 py-2.5 text-sm transition hover:border-violet/50"><FileText className="size-4 text-violet" /><span className="min-w-0 flex-1 truncate font-medium text-ink">{d.originalName}</span>{d.aiCheck && <AiCheckBadge check={d.aiCheck} />}<span className="text-xs text-ink-soft">{fmtDate(d.uploadedAt)}</span></a>
+                {d.aiCheck && d.aiCheck.status === 'flagged' && <AiCheckDetails check={d.aiCheck} className="mt-2" />}
+              </li>
             ))}
           </ul>
+          {a.documents.some((d) => d.aiCheck && d.aiCheck.status === 'flagged') && canUpload && <p className="mt-2 text-sm font-semibold text-bad">Please upload a clearer or correct copy below. Your manager can see why it was flagged.</p>}
+          {a.documents.some((d) => d.aiCheck && d.aiCheck.status === 'pending') && <button type="button" onClick={app.reload} className="mt-2 text-sm font-semibold text-violet-deep hover:underline">The AI is checking your document… refresh</button>}
           {canUpload && (
             <label className={cx('btn-3d mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-semibold text-ink', uploading && 'opacity-50')}>
               <UploadCloud className="size-4" /> {uploading ? 'Uploading…' : 'Add a document'}

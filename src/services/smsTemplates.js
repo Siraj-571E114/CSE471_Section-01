@@ -33,7 +33,19 @@ const TEMPLATES = {
     `Kisti: ${tk(v.amount)} for loan ${v.loanCode} was disbursed on ${v.date} by ${METHOD[v.method] || v.method}${v.reference ? ' (ref ' + v.reference + ')' : ''}. Instalment ${tk(v.instalment)}.`,
   complaint_answered: (v) => `Kisti: New reply on complaint ${v.ticketNo}: "${clip(v.reply, 90)}" Open Kisti to read it all.`,
   complaint_resolved: (v) => `Kisti: Complaint ${v.ticketNo} is resolved. ${clip(v.note, 110)}`,
-  test: () => 'Kisti: Test message from head office. The SMS gateway is working.'
+  test: () => 'Kisti: Test message from head office. Messages are working.',
+  // Module 3
+  payment_receipt: (v) => `Kisti: Received ${tk(v.amount)} for loan ${v.loanCode}${v.channel === 'online' ? ' online' : ' in cash'}. Receipt ${v.receiptNo}. Still owed ${tk(v.outstanding)}. Thank you.`,
+  savings_receipt: (v) => `Kisti: Savings deposit ${tk(v.amount)} received. Receipt ${v.receiptNo}. New balance ${tk(v.balance)}.`,
+  instalment_due_tomorrow: (v) => `Kisti: Reminder ${firstName(v.name)}, instalment ${tk(v.amount)} for loan ${v.loanCode} is due tomorrow (${v.date}). Pay at your samity or online in Kisti.`,
+  instalment_overdue_1: (v) => `Kisti: Instalment ${tk(v.amount)} for loan ${v.loanCode} was due on ${v.date} and is not paid yet. Please pay soon to keep your record clean.`,
+  instalment_overdue_7: (v) => `Kisti: Instalment ${tk(v.amount)} for loan ${v.loanCode} is 7 days overdue (due ${v.date}). Please pay or talk to your manager ${v.manager || ''}.`,
+  withdrawal_approved: (v) => `Kisti: Withdrawal ${v.code} of ${tk(v.amount)} is approved. Receipt ${v.receiptNo}. Collect it at your branch. New balance ${tk(v.balance)}.`,
+  withdrawal_rejected: (v) => `Kisti: Withdrawal ${v.code} of ${tk(v.amount)} was not approved. Reason: ${clip(v.reason, 100)}`,
+  loan_closed: (v) => `Kisti: Congratulations ${firstName(v.name)}! Loan ${v.loanCode} is fully repaid and closed. Clearance certificate ${v.ref} is ready in Kisti.`,
+  entry_reversed: (v) => `Kisti: Entry ${v.entryNo} (${v.what}, ${tk(v.amount)}) was a mistake and has been reversed by ${v.reversalNo}. Reason: ${clip(v.reason, 70)}${v.after ? '. ' + v.after : ''}`,
+  kisti_record_shared: (v) => `Kisti: Your Kisti Record ${v.code} was opened by someone you shared it with (${v.when}). Not you? Stop sharing it in Kisti.`,
+  document_flagged: (v) => `Kisti: Please check your ${clip(v.what, 60)}. ${clip(v.advice, 90)}`
 };
 
 function smsText(event, vars = {}) {

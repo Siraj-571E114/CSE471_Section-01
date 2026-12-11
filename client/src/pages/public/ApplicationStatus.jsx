@@ -1,10 +1,13 @@
 // Feature 1 (Member-1): the applicant checks Pending / Approved / Rejected.
+// Module 3 (Member-1): shows the AI check of the NID photo; if it was flagged, a new photo can be uploaded.
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search } from 'lucide-react';
+import { Camera, Search } from 'lucide-react';
 import { api } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
+import { useToast } from '../../lib/toast';
 import { Button, Card, ErrorBox, Field, Input, PageHeader, StatusBadge, cx } from '../../components/ui';
+import { AiCheckDetails } from '../../components/AiCheck';
 
 export default function ApplicationStatus() {
   const [params] = useSearchParams();
@@ -13,10 +16,27 @@ export default function ApplicationStatus() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const toast = useToast();
   useEffect(() => setResult(null), [appNo, phone]);
 
+  const reupload = async (file) => {
+    if (!file) return;
+    setUploading(true);
+    const form = new FormData();
+    form.append('appNo', appNo);
+    form.append('phone', phone);
+    form.append('nidPhoto', file);
+    try {
+      const r = await api('/memberships/status/nid-photo', { method: 'PUT', form });
+      toast(r.message);
+      const s = await api('/memberships/status?appNo=' + encodeURIComponent(appNo) + '&phone=' + encodeURIComponent(phone));
+      setResult(s.data);
+    } catch (err) { toast(err.message, 'bad'); } finally { setUploading(false); }
+  };
+
   const look = async (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     setBusy(true);
     setError(null);
     try {
@@ -56,6 +76,19 @@ export default function ApplicationStatus() {
           )}
           {result.status === 'Rejected' && result.decision && (
             <div className="mt-5 rounded-2xl bg-bad-soft p-4 text-bad"><strong>Reason:</strong> {result.decision.reason.replace(/\.+$/, '')}. You can fix this and <Link to="/apply" className="font-semibold underline">apply again</Link>.</div>
+          )}
+          {result.status === 'Pending' && result.nidCheck && (
+            <div className="mt-5">
+              <div className="mb-2 text-sm font-semibold text-ink">Check of your NID photo</div>
+              <AiCheckDetails check={result.nidCheck} />
+              {result.nidCheck.status === 'pending' && <Button size="sm" variant="ghost" className="mt-2" onClick={() => look()}>Refresh</Button>}
+              {result.canReuploadNid && ['flagged', 'error'].includes(result.nidCheck.status) && (
+                <label className={cx('btn-gradient mt-3 inline-flex h-11 cursor-pointer items-center gap-2 rounded-full px-5 text-sm font-semibold text-white', uploading && 'opacity-50')}>
+                  <Camera className="size-4" /> {uploading ? 'Uploading…' : 'Upload a new NID photo'}
+                  <input type="file" accept="image/jpeg,image/png" className="sr-only" disabled={uploading} onChange={(e) => { reupload(e.target.files[0]); e.target.value = ''; }} />
+                </label>
+              )}
+            </div>
           )}
           <ol className="mt-6 border-l-2 border-line pl-5">
             {result.history.map((h, i) => (
