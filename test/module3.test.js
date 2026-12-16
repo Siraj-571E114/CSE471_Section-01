@@ -342,6 +342,30 @@ test('Telegram: start codes, own contact only, Bangladeshi numbers, stop', () =>
   assert.equal(parseUpdate({ message: { chat: { id: -100, type: 'group' }, text: '/start' } }).kind, 'ignore');
 });
 
+test('SSLCommerz: unique gateway tran_id, validation record checks, outcome of a transaction query', () => {
+  const ssl = require('../src/services/sslcommerz');
+  const g = ssl.gatewayTranId('PAY-00001');
+  assert.match(g, /^PAY-00001-[0-9A-Z]+$/);
+  assert.ok(g.length <= 30, 'SSLCommerz allows 30 characters');
+  assert.notEqual(g, ssl.gatewayTranId('PAY-00001'), 'a reseed must not reuse the same gateway id');
+  const pay = { tranId: 'PAY-00001', gatewayTranId: 'PAY-00001-ABC', amount: 588 };
+  const v = { status: 'VALID', tran_id: 'PAY-00001-ABC', amount: '588.00', currency_type: 'BDT' };
+  assert.equal(ssl.isValidPayment(v, pay), null);
+  assert.equal(ssl.isValidPayment({ ...v, status: 'VALIDATED' }, pay), null, 'a second validation still counts');
+  assert.match(ssl.isValidPayment({ ...v, tran_id: 'PAY-00001' }, pay), /Transaction id/);
+  assert.match(ssl.isValidPayment({ ...v, amount: '10.00' }, pay), /Amount/);
+  assert.match(ssl.isValidPayment({ ...v, currency_type: 'USD' }, pay), /Amount/);
+  assert.match(ssl.isValidPayment({ status: 'INVALID_TRANSACTION' }, pay), /not confirmed/);
+  assert.match(ssl.isValidPayment(null, pay), /no answer/);
+  assert.equal(ssl.isValidPayment({ ...v, tran_id: 'PAY-00002' }, { tranId: 'PAY-00002', amount: 588 }), null, 'older payments without a gateway id');
+  assert.equal(ssl.summarizeAttempts([]), null, 'nothing yet: still open');
+  assert.equal(ssl.summarizeAttempts([{ status: 'UNATTEMPTED' }]), null, 'page opened, not paid yet');
+  assert.deepEqual(ssl.summarizeAttempts([{ status: 'FAILED' }, { status: 'VALID', val_id: 'v1' }]), { valId: 'v1' }, 'a later try paid');
+  assert.deepEqual(ssl.summarizeAttempts([{ status: 'CANCELLED' }, { status: 'FAILED' }]), { status: 'failed' });
+  assert.deepEqual(ssl.summarizeAttempts([{ status: 'CANCELLED' }]), { status: 'cancelled' });
+  assert.equal(ssl.summarizeAttempts([{ status: 'CANCELLED' }, { status: 'PENDING' }]), null);
+});
+
 test('NID OCR: readers tried in order (Vision, OCR.space, Gemini, Tesseract); OCR.space replies parsed', () => {
   const { providerOrder, ocrSpaceText } = require('../src/services/ocr');
   assert.deepEqual(providerOrder({ vision: true, ocrspace: true, gemini: true, tesseract: true }), ['google-vision', 'ocr-space', 'gemini', 'tesseract']);

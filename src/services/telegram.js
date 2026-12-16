@@ -15,7 +15,13 @@ async function call(method, body = {}, timeoutMs = 15000) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs)
   });
   const j = await r.json().catch(() => ({}));
-  if (!j.ok) { const e = new Error('Telegram ' + (j.error_code || r.status) + ': ' + (j.description || 'request failed')); e.code = j.error_code || r.status; throw e; }
+  if (!j.ok) {
+    const e = new Error('Telegram ' + (j.error_code || r.status) + ': ' + (j.description || 'request failed'));
+    e.code = j.error_code || r.status;
+    e.description = j.description || '';
+    e.retryAfter = j.parameters && j.parameters.retry_after;
+    throw e;
+  }
   return j.result;
 }
 
@@ -73,6 +79,11 @@ async function handleUpdate(update) {
     return u;
   }
   if (u.kind === 'start' || u.kind === 'help') {
+    const current = await TelegramLink.findOne({ chatId: u.chatId, active: true }).lean();
+    if (current) {
+      await reply(u.chatId, '✅ You are connected for ' + masked(current.phone) + '. Kisti messages for that number come here.\nTo use another number, share it with the button below. Send /stop to stop.', SHARE_KEYBOARD);
+      return u;
+    }
     await reply(u.chatId, 'Welcome to Kisti 👋\nPress the button below to share your phone number. Then Kisti messages for that number (loan, savings, complaint updates and receipts) come here, free.\n\nকিস্তিতে স্বাগতম। নিচের বোতাম চেপে আপনার ফোন নম্বর দিন।', SHARE_KEYBOARD);
     return u;
   }
@@ -91,35 +102,48 @@ async function handleUpdate(update) {
 }
 
 // ---------- Sending (used by services/sms.js as the "telegram" provider) ----------
+const MAX_TEXT = 4096; // Telegram's limit for one message
+
 async function sendTelegram(to, text) {
   const phone = normalizePhone(to);
   const l = await TelegramLink.findOne({ phone, active: true, chatId: { $ne: null } }).lean();
   const bot = await getBotUsername();
   if (!l) throw new Error('Not on Telegram yet: ' + phone + ' has not connected Kisti on Telegram' + (bot ? ' (open t.me/' + bot + ' and share the phone number)' : '') + '. Press "Send again" after they connect.');
+  const body = String(text || '');
   try {
-    const m = await call('sendMessage', { chat_id: l.chatId, text });
+    const m = await call('sendMessage', { chat_id: l.chatId, text: body.length > MAX_TEXT ? body.slice(0, MAX_TEXT - 1) + '…' : body });
     return { status: 'delivered', providerMessageId: 'tg:' + l.chatId + ':' + m.message_id };
   } catch (e) {
-    if (e.code === 403) await TelegramLink.updateOne({ _id: l._id }, { active: false }); // the person blocked the bot
+    // 403: the person blocked the bot or deleted their account. 400 "chat not found": the chat is gone.
+    // Either way this link no longer works: switch it off so they are asked to connect again.
+    if (e.code === 403 || (e.code === 400 && /chat not found|user not found/i.test(e.description))) {
+      await TelegramLink.updateOne({ _id: l._id }, { active: false, chatId: null });
+      throw new Error('Telegram chat for ' + phone + ' no longer works (' + (e.description || e.message) + '). They need to connect Kisti on Telegram again.');
+    }
+    if (e.code === 429) throw new Error('Telegram is limiting messages; press "Send again" in ' + (e.retryAfter || 30) + ' seconds.');
     throw e;
   }
 }
 
 // ---------- For a logged-in user: one-time "Connect Telegram" link ----------
-async function startLink(phone) {
+async function startLink(rawPhone) {
+  const phone = normalizePhone(rawPhone);
+  if (!isValidPhone(phone)) throw new Error('This account has no Bangladeshi mobile number (01XXXXXXXXX) to connect');
   const code = crypto.randomBytes(12).toString('base64url');
   await TelegramLink.findOneAndUpdate({ phone }, { $set: { startCode: code, startCodeExpires: new Date(Date.now() + 30 * 60000) }, $setOnInsert: { phone } }, { upsert: true });
   const bot = await getBotUsername();
   return { url: bot ? 'https://t.me/' + bot + '?start=' + code : null, expiresInMinutes: 30 };
 }
 
-async function status(phone) {
+async function status(rawPhone) {
+  const phone = rawPhone ? normalizePhone(rawPhone) : null;
   const l = phone ? await TelegramLink.findOne({ phone }).lean() : null;
   const bot = await getBotUsername();
   return { configured: configured(), botUsername: bot, botUrl: bot ? 'https://t.me/' + bot : null, connected: Boolean(l && l.active && l.chatId), telegramName: l && l.active ? l.telegramName : null, linkedAt: l && l.active ? l.linkedAt : null };
 }
 
-async function unlink(phone) {
+async function unlink(rawPhone) {
+  const phone = normalizePhone(rawPhone);
   const l = await TelegramLink.findOne({ phone, active: true });
   if (l && l.chatId) await reply(l.chatId, 'You disconnected Telegram in Kisti, so Kisti messages will not come here. Send /start to connect again.', NO_KEYBOARD);
   await TelegramLink.updateOne({ phone }, { active: false, chatId: null });
@@ -146,10 +170,27 @@ async function startPolling() {
           console.log('[Telegram] message received: ' + ((u && u.kind) || 'ignored'));
         }
       } catch (e) {
-        if (e.code === 409) { console.warn('[Telegram] another copy of the bot is polling; stopping here.'); polling = false; break; }
-        // Say so once (not every 5 seconds), so a blocked network or bad token is visible in the server window.
-        if (e.message !== lastError) { console.warn('[Telegram] cannot reach Telegram (' + e.message + '); retrying every 5 seconds.'); lastError = e.message; }
-        await new Promise((r) => setTimeout(r, 5000));
+        let wait = 5000;
+        if (e.code === 409 && /webhook/i.test(e.description)) {
+          // A webhook was set (e.g. by a hosted copy). Polling cannot run next to it, so remove it and carry on.
+          console.warn('[Telegram] a webhook is set for this bot; removing it so polling works here.');
+          await call('deleteWebhook', { drop_pending_updates: false }).catch(() => {});
+        } else if (e.code === 409) {
+          // Another server (a second window, or a teammate with the same bot token) is polling this bot. Only one
+          // copy receives each message, so links made there are saved in THEIR database. Keep retrying slowly, so
+          // this copy takes over when the other one stops.
+          // The first one can be a just-restarted server (npm run dev) meeting its own old request: retry soon.
+          if (e.message !== lastError) { console.warn('[Telegram] another copy of this bot is running (another window, or a teammate using the same TELEGRAM_BOT_TOKEN). Messages sent to the bot may go to that copy. Retrying.'); wait = 5000; }
+          else wait = 60000;
+        } else if (e.code === 401 || e.code === 404) {
+          if (e.message !== lastError) console.warn('[Telegram] the bot token is wrong (' + e.message + '). Check TELEGRAM_BOT_TOKEN in .env. Retrying every 60 seconds.');
+          wait = 60000;
+        } else if (e.message !== lastError) {
+          // Say so once (not every 5 seconds), so a blocked network is visible in the server window.
+          console.warn('[Telegram] cannot reach Telegram (' + e.message + '); retrying every 5 seconds.');
+        }
+        lastError = e.message;
+        await new Promise((r) => setTimeout(r, e.retryAfter ? e.retryAfter * 1000 : wait));
       }
     }
   })();

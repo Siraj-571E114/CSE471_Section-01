@@ -1940,6 +1940,47 @@
           ]
         },
         {
+          "name": "Check a checkout with SSLCommerz",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/payments/{{tranId}}/check",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payments",
+                "{{tranId}}",
+                "check"
+              ]
+            },
+            "description": "Asks SSLCommerz what happened to an unfinished checkout (browser closed, or the confirmation could not be checked) and applies it if it was paid. On localhost this replaces the IPN. For a test-checkout payment it just returns the payment.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenJesmin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "My payments",
           "request": {
             "method": "GET",

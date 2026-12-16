@@ -59,7 +59,8 @@ module.exports = {
   SSLCOMMERZ: {
     storeId: process.env.SSLCOMMERZ_STORE_ID || '',
     storePassword: process.env.SSLCOMMERZ_STORE_PASSWORD || '',
-    live: process.env.SSLCOMMERZ_LIVE === 'true' // false = sandbox.sslcommerz.com
+    live: process.env.SSLCOMMERZ_LIVE === 'true', // false = sandbox.sslcommerz.com
+    apiBase: (process.env.SSLCOMMERZ_API_BASE || '').replace(/\/+$/, '') // change only for tests
   },
   // Email for monthly statements and clearance certificates (Member-4): Resend or SendGrid.
   EMAIL: {

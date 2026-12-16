@@ -46,6 +46,7 @@ router.post('/payments/sslcommerz/fail', form, payment.sslFail);
 router.post('/payments/sslcommerz/cancel', form, payment.sslCancel);
 router.post('/payments/sslcommerz/ipn', form, payment.sslIpn);
 router.get('/payments/:tranId', requireAuth, payment.getOne);
+router.post('/payments/:tranId/check', requireAuth, payment.check);
 router.post('/payments/:tranId/test-complete', ...member, payment.testComplete);
 
 // Member-4: reminders + risk (daily job), branch summary export, statements, clearance certificate

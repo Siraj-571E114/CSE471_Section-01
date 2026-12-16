@@ -16,7 +16,7 @@ exports.me = asyncHandler(async (req, res) => ok(res, { ...(await telegram.statu
 // POST /api/telegram/me/link   (logged in) one-time link that connects this account's phone number
 exports.link = asyncHandler(async (req, res) => {
   needBot();
-  const r = await telegram.startLink(req.user.phone);
+  const r = await telegram.startLink(req.user.phone).catch((e) => { throw new HttpError(400, e.message); });
   if (!r.url) throw new HttpError(503, 'Could not reach Telegram to find the bot name. Set TELEGRAM_BOT_USERNAME in .env.');
   ok(res, r, 200, 'Open the link, then press Start in Telegram.');
 });
