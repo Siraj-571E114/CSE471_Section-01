@@ -2,6 +2,8 @@
 
 **Modules 1, 2 and 3** (website + API) and the **Assignment 3** loan APIs, in one project.
 
+**🌐 Live demo: <https://kisti-blush.vercel.app>** (Vercel + MongoDB Atlas). Log in with any sample account below, password `kisti1234`. The demo data can be reset at any time.
+
 - Backend: Node.js + Express + MongoDB (Mongoose), JWT login · port **1237**
 - Website: React (Vite) + Tailwind · port **5173**
 - Look: gradient orange → pink → violet, glass cards, 3D tilt and animations, light and dark mode
@@ -256,7 +258,8 @@ The site and API can run on Vercel with a **MongoDB Atlas** database. `vercel.js
 1. In Atlas → **Network Access**, allow `0.0.0.0/0` (Vercel has no fixed IP).
 2. Import the GitHub repo in Vercel. Leave the build settings empty: `vercel.json` sets them.
 3. In **Settings → Environment Variables**, add at least `MONGO_URI` (Atlas), `JWT_SECRET`, `CLIENT_URL` and `PUBLIC_API_URL` (both = the Vercel address), and `CRON_SECRET` (any random text). Add the Cloudinary keys too: Vercel can't keep files, so uploads only last with Cloudinary.
-4. Deploy, then run `npm run seed` once from your PC with `MONGO_URI` in `.env` pointing at the same Atlas database.
+4. Deploy, then run `npm run seed` once from your PC with `MONGO_URI` in `.env` pointing at the same Atlas database. Put the database name in the address (`...mongodb.net/kisti?...`): without it MongoDB uses `test`, which another project may own. If Node says `querySrv ECONNREFUSED`, your router's DNS can't look up Atlas; use the *Standard connection string* from Atlas, or change Windows DNS to 8.8.8.8.
+   - `pdfkit` stays on 0.20.x: 0.21 needs an ESM-only `fontkit` that Vercel's loader refuses, and `vercel.json` lists pdfkit's font files because Vercel can't see them being loaded.
 5. Telegram: set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` and `TELEGRAM_WEBHOOK_SECRET`, then log in as the admin and call `POST /api/telegram/webhook/setup` once. A local `npm run dev` then only sends messages; `TELEGRAM_TAKE_OVER=true` moves the bot back to your PC.
 
 ## Cloudinary (optional)
