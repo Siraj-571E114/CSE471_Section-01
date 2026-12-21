@@ -1,5 +1,25 @@
+# Dependencies and builds
 node_modules/
-uploads/
-.env
 dist/
+.vercel/
+
+# Secrets (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Local data and caches
+uploads/
 .cache/
+__pycache__/
+*.log
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Personal Claude Code notes (each member keeps their own)
+CLAUDE.md

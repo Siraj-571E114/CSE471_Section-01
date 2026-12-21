@@ -20,13 +20,17 @@ function cloudinaryConfig() {
   };
 }
 
+// On Vercel only /tmp can be written (and it is wiped between runs): photos should go to Cloudinary there.
+const ON_VERCEL = Boolean(process.env.VERCEL);
+
 module.exports = {
+  ON_VERCEL,
   // Port = last four digits of student ID 23101237
   PORT: Number(process.env.PORT) || 1237,
   MONGO_URI: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/kisti',
   JWT_SECRET: process.env.JWT_SECRET || 'kisti-dev-secret-change-me',
   JWT_EXPIRES_IN: '7d',
-  UPLOAD_DIR: path.join(__dirname, '..', 'uploads'),
+  UPLOAD_DIR: ON_VERCEL ? '/tmp/uploads' : path.join(__dirname, '..', 'uploads'),
   // Either the three CLOUDINARY_* values, or the one line CLOUDINARY_URL=cloudinary://<key>:<secret>@<cloud name>
   // (copied from the Cloudinary console). CLOUDINARY_URL wins when both are set.
   CLOUDINARY: cloudinaryConfig(),
@@ -53,7 +57,7 @@ module.exports = {
   VISION: { apiKey: process.env.GOOGLE_VISION_API_KEY || '' },
   // Free NID readers without a card: OCR.space (free key by email) and Tesseract.js (runs here, no key; OCR_TESSERACT=off to disable).
   OCRSPACE: { apiKey: process.env.OCRSPACE_API_KEY || '' },
-  TESSERACT: { enabled: process.env.OCR_TESSERACT !== 'off', cachePath: process.env.TESSERACT_CACHE || require('path').join(__dirname, '..', '.cache', 'tesseract') },
+  TESSERACT: { enabled: process.env.OCR_TESSERACT !== 'off', cachePath: process.env.TESSERACT_CACHE || (ON_VERCEL ? '/tmp/tesseract' : path.join(__dirname, '..', '.cache', 'tesseract')) },
   GEMINI: { apiKey: process.env.GEMINI_API_KEY || '', model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite' },
   // SSLCommerz sandbox (bKash, Nagad, cards) for online instalment payment (Member-3).
   SSLCOMMERZ: {

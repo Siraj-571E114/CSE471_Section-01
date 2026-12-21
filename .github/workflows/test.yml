@@ -1,0 +1,29 @@
+# Runs the automated tests (npm test) and builds the website on every push and pull request.
+# The tests check the business rules only, so no database or API keys are needed here.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+      - name: Install (API)
+        run: npm ci
+      - name: Run the tests
+        run: npm test
+      - name: Install (website)
+        run: npm --prefix client ci
+      - name: Build the website
+        run: npm --prefix client run build

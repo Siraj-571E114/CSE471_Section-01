@@ -81,7 +81,7 @@ exports.verify = asyncHandler(async (req, res) => {
   const { member, firstGenuineCheck, ...body } = r;
   if (firstGenuineCheck) {
     const m = await Member.findById(member).lean();
-    if (m) notify({ event: 'kisti_record_shared', to: m.phone, recipientName: m.name, member: m._id, memberCode: m.memberCode, branch: m.branch, ref: body.code, vars: { code: body.code, when: new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }) }, automatic: true });
+    if (m) await notify({ event: 'kisti_record_shared', to: m.phone, recipientName: m.name, member: m._id, memberCode: m.memberCode, branch: m.branch, ref: body.code, vars: { code: body.code, when: new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' }) }, automatic: true });
   }
   const MESSAGES = {
     genuine: 'Genuine: this record was signed by Kisti and has not been changed.',

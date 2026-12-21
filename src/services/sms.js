@@ -3,7 +3,7 @@
 // or Twilio SMS when configured; otherwise "simulated" (logged, not sent).
 // Sending never breaks the action that triggered it: errors are stored on the log entry instead.
 const SmsLog = require('../models/SmsLog');
-const { SMS } = require('../config');
+const { SMS, ON_VERCEL } = require('../config');
 const { smsText, smsSegments, toInternational } = require('./smsTemplates');
 
 const telegram = require('./telegram');
@@ -156,8 +156,10 @@ async function notify({ event, to, recipientName, member, memberCode, branch, re
       event, to, recipientName, member, memberCode, branch, ref, text, segments: smsSegments(text),
       provider, status: 'queued', sentBy, statusHistory: [{ status: 'queued', note: 'Created' }]
     });
-    if (log.provider === 'simulated') await deliver(log);
-    else deliver(log).catch((e) => console.error('[SMS]', e)); // real gateways answer in the background
+    // Real gateways answer in the background, except on Vercel, where work left running after the reply
+    // may be frozen: there the message is sent before the request finishes (deliver never throws).
+    if (log.provider === 'simulated' || ON_VERCEL) await deliver(log);
+    else deliver(log).catch((e) => console.error('[SMS]', e));
     return log;
   } catch (err) {
     console.error('[SMS] could not log message:', err.message);

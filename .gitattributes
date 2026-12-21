@@ -1,0 +1,12 @@
+# Store text files with LF line endings for everyone (Windows, Mac, Linux)
+* text=auto eol=lf
+
+# Binary files: never touch
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.xlsx binary

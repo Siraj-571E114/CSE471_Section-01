@@ -1,0 +1,13 @@
+# Never upload secrets, local data or big folders that the site does not need
+.env
+.env.*
+node_modules
+client/node_modules
+client/dist
+uploads
+.cache
+.vscode
+CLAUDE.md
+test-data
+ml
+postman

@@ -6,6 +6,17 @@
 - Website: React (Vite) + Tailwind · port **5173**
 - Look: gradient orange → pink → violet, glass cards, 3D tilt and animations, light and dark mode
 
+**BRAC University · CSE471 System Analysis and Design · Lab Section 01 · Group 07 · Fall 2026**
+
+| Member | Features |
+|---|---|
+| Member-1 · Tasmia Hossain | Membership application · Savings account and passbook · NID OCR auto-fill · Savings withdrawal |
+| Member-2 · Khondkar Nahiyan Karim | Loan products and calculator · Loan application and tracking · Loan ladder and eligibility · Bangla/English help assistant |
+| Member-3 · Md. Manzar Siraj | Samities and collection sheet · Manager loan review, approval and disbursement · Instalments, cash collection and receipts · Online instalment payment |
+| Member-4 · Md. Irfanur Rahman | Complaints and flag a wrong entry · SMS / Telegram notifications · Reminders, overdue list and reports · Kisti Record (signed statement + QR) |
+
+**Contents:** [Run it on Windows](#run-it-on-windows) · [Log in](#4-log-in) · [Postman](#postman) · [Module 1 API](#module-1-api) · [Module 2 API](#module-2-api) · [Module 3 API](#module-3-api) · [Assignment 3 API](#assignment-3-api-unchanged) · [Folders](#folders) · [Deploy to Vercel](#deploy-to-vercel-optional) · [Telegram](#telegram-instead-of-sms-free-recommended) · [Keys](#module-3-keys-all-optional) · [Troubleshooting](#if-something-goes-wrong) · [Tests](#tests)
+
 | Module 1 feature | What it does |
 |---|---|
 | 1 · Membership application | Apply with NID, date of birth, address, job, income, nominee and two photos. A duplicate NID is blocked. The manager approves, or rejects with a reason. The applicant tracks Pending / Approved / Rejected. Photos go to Cloudinary when it is set up. |
@@ -232,10 +243,21 @@ Reasons must be at least 10 characters. Approval is refused (422 with `failedRul
 ```
 src/            backend: models, controllers, routes, services (business rules), seed.js
 client/src/     website: pages/public, pages/member, pages/manager, pages/admin, components, lib
-postman/        Postman collections (Module 1, Module 2 and Assignment 3)
-docs/           DEMO.md, requirements, brand files
+api/            Vercel entry point (runs the Express app as one serverless function)
+postman/        Postman collections (Modules 1, 2, 3 and Assignment 3)
+docs/           DEMO.md, requirements, feature briefs, brand files
 test/           automated tests (npm test)
+test-data/      sample NID photos and values for trying the forms
+ml/             risk model training script (writes src/services/riskModel.json)
 ```
+
+## Deploy to Vercel (optional)
+The site and API can run on Vercel with a **MongoDB Atlas** database. `vercel.json` builds the website, sends `/api/*` and `/uploads/*` to `api/index.js`, and runs the daily jobs at 02:00 UTC (08:00 Dhaka) through Vercel Cron.
+1. In Atlas → **Network Access**, allow `0.0.0.0/0` (Vercel has no fixed IP).
+2. Import the GitHub repo in Vercel. Leave the build settings empty: `vercel.json` sets them.
+3. In **Settings → Environment Variables**, add at least `MONGO_URI` (Atlas), `JWT_SECRET`, `CLIENT_URL` and `PUBLIC_API_URL` (both = the Vercel address), and `CRON_SECRET` (any random text). Add the Cloudinary keys too: Vercel can't keep files, so uploads only last with Cloudinary.
+4. Deploy, then run `npm run seed` once from your PC with `MONGO_URI` in `.env` pointing at the same Atlas database.
+5. Telegram: set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` and `TELEGRAM_WEBHOOK_SECRET`, then log in as the admin and call `POST /api/telegram/webhook/setup` once. A local `npm run dev` then only sends messages; `TELEGRAM_TAKE_OVER=true` moves the bot back to your PC.
 
 ## Cloudinary (optional)
 Without it, photos are saved in the `uploads` folder and everything still works. To use Cloudinary, put your **cloud name** in `CLOUDINARY_CLOUD_NAME` and then either:
@@ -293,6 +315,12 @@ Everything works without keys. Add them to `.env` and restart with `npm run dev`
 - **Kisti Record signing key:** created once and kept in the database. To use your own, put an Ed25519 private key (PEM) in `KISTI_SIGNING_KEY`. `CLIENT_URL` must be the website's public address, because the QR codes point there.
 - **Daily jobs** run at `JOBS_DAILY_HOUR` (Dhaka time) while the server runs. **Reminder SMS stay simulated unless `AUTO_SMS=live`**, so test phone numbers are never texted by accident. With Telegram they are sent for real, because Telegram only reaches people who connected their own number. On Vercel, use Vercel Cron with `CRON_SECRET`.
 - **Risk model:** the weights are in `src/services/riskModel.json`. To retrain, install Python with `pip install scikit-learn numpy`, then run `python ml/train_risk_model.py` (or pass your own CSV of past loans) and restart.
+
+## Tests
+```
+npm test
+```
+Runs the business-rule tests (ladder, loan maths, collection sheet, SMS, payments, Telegram and more). They need no database or keys. GitHub runs them, and builds the website, on every push (`.github/workflows/test.yml`); a red ✗ next to a commit means something broke.
 
 ## If something goes wrong
 | You see | Fix |

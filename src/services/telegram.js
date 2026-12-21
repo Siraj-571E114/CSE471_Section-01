@@ -153,6 +153,14 @@ async function unlink(rawPhone) {
 let polling = false;
 async function startPolling() {
   if (!configured() || polling || TELEGRAM.webhookSecret) return;
+  // If the deployed site (Vercel) receives the bot by webhook, leave it alone: this server can still SEND
+  // messages, but bot updates (Start, Share my phone number) go to the deployed site and its database.
+  // TELEGRAM_TAKE_OVER=true moves the bot to this server instead (the deployed site then stops receiving).
+  const hook = await call('getWebhookInfo').catch(() => null);
+  if (hook && hook.url && process.env.TELEGRAM_TAKE_OVER !== 'true') {
+    console.log('Telegram: the bot is connected to ' + hook.url.replace(/\/api\/telegram\/webhook$/, '') + ' (webhook), so this server only sends messages. Set TELEGRAM_TAKE_OVER=true in .env to receive bot messages here instead.');
+    return;
+  }
   polling = true;
   try { await call('deleteWebhook', { drop_pending_updates: false }); } catch (e) { console.warn('[Telegram] ' + e.message); }
   const bot = await getBotUsername();
@@ -172,9 +180,10 @@ async function startPolling() {
       } catch (e) {
         let wait = 5000;
         if (e.code === 409 && /webhook/i.test(e.description)) {
-          // A webhook was set (e.g. by a hosted copy). Polling cannot run next to it, so remove it and carry on.
-          console.warn('[Telegram] a webhook is set for this bot; removing it so polling works here.');
-          await call('deleteWebhook', { drop_pending_updates: false }).catch(() => {});
+          // The deployed site took the bot over (webhook) while this server was running: leave it to the site.
+          console.log('Telegram: the bot was connected to a website (webhook), so this server stops receiving and only sends messages.');
+          polling = false;
+          break;
         } else if (e.code === 409) {
           // Another server (a second window, or a teammate with the same bot token) is polling this bot. Only one
           // copy receives each message, so links made there are saved in THEIR database. Keep retrying slowly, so
