@@ -10,6 +10,7 @@ import { api } from '../../lib/api';
 import { groupNid, initials } from '../../lib/format';
 import { useToast } from '../../lib/toast';
 import { draftFiles, localDraft } from '../../lib/drafts';
+import { uploadablePhoto } from '../../lib/photo';
 import { Button, Card, ErrorBox, Field, Input, Modal, Select, cx } from '../../components/ui';
 import CameraCapture from '../../components/CameraCapture';
 import { DraftBanner, SaveIndicator } from '../../components/DraftBanner';
@@ -310,8 +311,9 @@ export default function Apply() {
     try {
       const form = new FormData();
       Object.entries(f).forEach(([k, v]) => form.append(k, v));
-      form.append('nidPhoto', files.nidPhoto);
-      form.append('selfPhoto', files.selfPhoto);
+      // WebP, HEIC or untyped photos are turned into JPG first (the server takes JPG or PNG).
+      form.append('nidPhoto', await uploadablePhoto(files.nidPhoto));
+      form.append('selfPhoto', await uploadablePhoto(files.selfPhoto));
       const r = await api('/memberships', { method: 'POST', form });
       setTracking(false);
       localDraft.clear(DRAFT);

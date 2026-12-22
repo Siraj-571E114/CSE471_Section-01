@@ -8,6 +8,7 @@ import { fmtDateTime } from '../../lib/format';
 import { useToast } from '../../lib/toast';
 import { Button, Card, ErrorBox, Field, Input, PageHeader, StatusBadge, cx } from '../../components/ui';
 import { AiCheckDetails } from '../../components/AiCheck';
+import { uploadablePhoto } from '../../lib/photo';
 
 export default function ApplicationStatus() {
   const [params] = useSearchParams();
@@ -26,8 +27,8 @@ export default function ApplicationStatus() {
     const form = new FormData();
     form.append('appNo', appNo);
     form.append('phone', phone);
-    form.append('nidPhoto', file);
     try {
+      form.append('nidPhoto', await uploadablePhoto(file));
       const r = await api('/memberships/status/nid-photo', { method: 'PUT', form });
       toast(r.message);
       const s = await api('/memberships/status?appNo=' + encodeURIComponent(appNo) + '&phone=' + encodeURIComponent(phone));
