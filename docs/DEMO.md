@@ -82,7 +82,7 @@ Run `npm run seed` again first so the sample loans are in their starting states.
 6. Click **Audit log** at the top of the Loans page: every step with who, when and the reason.
 
 ## 8 · SMS notifications (≈ 1.5 min)
-0. With `TELEGRAM_BOT_TOKEN` set (README > Telegram): log in as **Rahima** → **More** → **Messages** → **Connect Telegram** → press **Start** in Telegram. Every message below then arrives in her Telegram chat.
+0. With `TELEGRAM_BOT_TOKEN` set (docs/SETUP.md > Telegram): log in as **Rahima** → **More** → **Messages** → **Connect Telegram** → press **Start** in Telegram. Every message below then arrives in her Telegram chat.
 1. As **Kamal** → **SMS**: every message (membership, loan and complaint), with its status. One has **failed**: click **Send again**.
 2. Log in as **Rokeya** (`01711000007`) → **Messages**: the "changes requested" SMS from step 7, shown on a phone. **My loans** shows the tracker at *Changes Requested* with an **Update and resubmit** button.
 3. Log in as the **admin** (`01700000001`) → **SMS** → **Send a test SMS** to any number. With no SMS keys in `.env` it is logged as *simulated*. Add BulkSMSBD or Twilio keys to send real messages (see README).

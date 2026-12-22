@@ -203,7 +203,7 @@ export default function RiskBoard({ base = '/manage/loan-accounts' }) {
                 </li>
               ))}
             </ul>
-            <p className="mt-4 flex items-center gap-1.5 text-xs text-ink-soft"><Download className="size-3.5" /> Retrain with real repayment history: <code>python ml/train_risk_model.py history.csv</code> (see the README).</p>
+            <p className="mt-4 flex items-center gap-1.5 text-xs text-ink-soft"><Download className="size-3.5" /> Retrain with real repayment history: <code>python ml/train_risk_model.py history.csv</code> (see docs/SETUP.md).</p>
           </Card>
         )}
       </div>

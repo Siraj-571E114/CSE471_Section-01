@@ -14,6 +14,6 @@ connectDB()
   })
   .catch((err) => {
     console.error('Could not connect to MongoDB:', err.message);
-    console.error('Is MongoDB running? See README step 1.');
+    console.error('Is MongoDB running? See README > Run it locally.');
     process.exit(1);
   });

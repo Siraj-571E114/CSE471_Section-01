@@ -23,3 +23,7 @@ desktop.ini
 
 # Personal Claude Code notes (each member keeps their own)
 CLAUDE.md
+
+# API tables and Postman collections (kept on each laptop, not on GitHub)
+postman/
+docs/API.md

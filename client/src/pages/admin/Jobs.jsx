@@ -51,7 +51,7 @@ export default function Jobs() {
           </Card>
           <Card className="p-6">
             <div className="flex items-center gap-2"><CalendarClock className="size-5 text-brand" /><h2 className="font-display text-lg font-bold text-ink">Monthly statements</h2><Badge tone={d.email === 'simulated' ? 'violet' : 'ok'}>Email: {d.email}</Badge></div>
-            <p className="mt-2 text-sm text-ink-soft">Emails each member with an email address their statement PDF. {d.email === 'simulated' ? 'No email service is set up, so emails are logged but not sent (see the README).' : ''}</p>
+            <p className="mt-2 text-sm text-ink-soft">Emails each member with an email address their statement PDF. {d.email === 'simulated' ? 'No email service is set up, so emails are logged but not sent (see docs/SETUP.md).' : ''}</p>
             <div className="mt-4 flex gap-2"><Select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-40">{months.map((m) => <option key={m} value={m}>{m}</option>)}</Select><Button icon={Mail} loading={busy === 'monthly'} onClick={() => run('monthly')}>Send {month}</Button></div>
           </Card>
         </div>

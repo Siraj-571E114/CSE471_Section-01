@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const PDFDocument = require('pdfkit');
 
-const LOGO = [path.join(__dirname, '..', '..', 'client', 'public', 'brand', 'kisti-mark-dark-text.png'), path.join(__dirname, '..', '..', 'docs', 'brand', 'kisti-logo.png')].find((p) => fs.existsSync(p));
+const LOGO = [path.join(__dirname, '..', '..', 'client', 'public', 'brand', 'kisti-mark-dark-text.png')].find((p) => fs.existsSync(p));
 const INK = '#1c1d21';
 const SOFT = '#6b6f7a';
 const LINE = '#e6e3ee';
