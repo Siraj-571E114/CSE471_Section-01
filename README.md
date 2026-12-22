@@ -7,6 +7,15 @@ Log in with a sample account below (password `kisti1234`). The demo data may be 
 
 **BRAC University · CSE471 System Analysis and Design · Lab Section 01 · Group 07 · Fall 2026**
 
+## The idea
+
+- **Problem:** members' savings fund about 40% of what Bangladeshi microfinance NGOs lend (Tk 79,932 crore, 4.4 crore members, MRA 2025), yet many small NGOs still keep them in paper passbooks that members can't check.
+- **Customer:** small and mid-sized microfinance NGOs (670+ of them) that can't build their own systems. BRAC, ASA and Grameen already have theirs.
+- **Edge:** every money movement is confirmed to the member, records can't be edited, and members keep a signed statement anyone can verify.
+- **Business model (proposed):** a monthly fee per active member, a setup and training fee, SMS at cost plus a small markup, and a share of online payment fees.
+
+More in [docs/IDEA.md](docs/IDEA.md).
+
 ## Team and features
 
 | Member | Module 1 | Module 2 | Module 3 |
@@ -54,6 +63,7 @@ A 5-minute walkthrough of every feature is in [docs/DEMO.md](docs/DEMO.md). Test
 
 | | |
 |---|---|
+| [docs/IDEA.md](docs/IDEA.md) | Problem, customers, what makes Kisti different, business model |
 | [docs/SETUP.md](docs/SETUP.md) | Optional keys, Telegram, deploying to Vercel, troubleshooting |
 | [docs/requirements.md](docs/requirements.md) | Functional requirements (Assignment 1) |
 
@@ -64,7 +74,7 @@ src/         API: models, controllers, routes, services (business rules), seed.j
 client/      website (React): pages for public, member, manager and admin
 api/         Vercel entry point
 test/        automated tests
-docs/        setup, demo script, requirements
+docs/        idea, setup, demo script, requirements
 test-data/   sample values and NID images for the forms
 ml/          risk model training script
 ```
