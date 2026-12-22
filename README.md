@@ -75,3 +75,7 @@ ml/          risk model training script
 npm test
 ```
 Checks the business rules (loan ladder, loan maths, collection sheet, payments, messages and more) without a database. GitHub runs them and builds the website on every push.
+
+## License
+
+[MIT](LICENSE) © 2026 CSE471 Group 07, BRAC University.
