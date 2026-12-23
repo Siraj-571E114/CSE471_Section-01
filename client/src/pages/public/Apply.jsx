@@ -206,7 +206,8 @@ export default function Apply() {
       setErrors((e) => { const n = { ...e }; filled.forEach((k) => delete n[k]); return n; });
       toast(d.uncertain.length ? 'Filled from your NID. Please check the highlighted fields.' : 'Filled from your NID. Please check every field.');
     } catch (err) {
-      setOcr({ state: 'failed', message: err.message || 'The photo could not be read. Please type your details.', uncertain: [], notes: {}, filled: [] });
+      //setOcr({ state: 'failed', message: err.message || 'The photo could not be read. Please type your details.', uncertain: [], notes: {}, filled: [] });
+      setOcr({ state: 'failed', message: err.status === 0 ? 'This photo could not be read in time. Please type your details, or try a clearer photo.' : err.message || 'The photo could not be read. Please type your details.', uncertain: [], notes: {}, filled: [] });
     }
   };
   const ocrFlag = (k) => ocr.state === 'done' && ocr.uncertain.includes(k);
