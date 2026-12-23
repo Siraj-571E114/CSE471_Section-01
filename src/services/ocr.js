@@ -109,7 +109,8 @@ let workerPromise = null;
 function tesseractWorker() {
   if (!workerPromise) {
     fs.mkdirSync(TESSERACT.cachePath, { recursive: true });
-    workerPromise = tesseract.createWorker('eng', 1, { cachePath: TESSERACT.cachePath }).catch((err) => { workerPromise = null; throw err; });
+    //workerPromise = tesseract.createWorker('eng', 1, { cachePath: TESSERACT.cachePath }).catch((err) => { workerPromise = null; throw err; });
+    workerPromise = tesseract.createWorker('eng', 1, { cachePath: TESSERACT.cachePath, errorHandler: () => {} }).catch((err) => { workerPromise = null; throw err; });
   }
   return workerPromise;
 }
