@@ -76,7 +76,8 @@ export function WithdrawalReview({ back = '/manage/withdrawals' }) {
 
   if (w.loading) return <Skeleton rows={5} />;
   if (w.error) return <ErrorBox error={w.error} onRetry={w.reload} />;
-  const after = d.member.balance - d.amount;
+  //const after = d.member.balance - d.amount;
+  const after = d.status === 'Approved' ? d.member.balance : d.member.balance - d.amount;
   return (
     <div>
       <Link to={back} className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-ink-soft hover:text-ink"><ArrowLeft className="size-4" /> Withdrawal requests</Link>
